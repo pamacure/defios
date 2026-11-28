@@ -74,7 +74,8 @@ function apply(next) {
   // Past a step, forget what was typed for it; once formed, land on Talk.
   if (["locked", "served", "forming"].includes(state.View)) ui.restore = null;
   if (!["no-node", "creating", "restoring", "no-group"].includes(state.View) && !ui.addingGroup) ui.form = {};
-  if (state.View !== "forming") { ui.picks = []; ui.declining = false; }
+  if (state.View !== "forming") ui.picks = [];
+  if (!state.Forming?.Proposal) ui.declining = false;
   if (was === "forming" && state.View === "served") ui.page = "talk";
   // Once served, a Problem is something that happened, as a setting not
   // saved: it shows as a toast and is dropped, so it never stays on a page.
@@ -521,24 +522,30 @@ function waitForInvite(s) {
     h("p", { class: "hint" }, "Waiting for an invitation…"));
 }
 
+// declineForm asks why before a Decline, which cancels the proposal on
+// every device: the invitation turned down, or withdrawn by its sender.
+function declineForm(question, label) {
+  const reason = field("declineReason", { id: "decline-reason", placeholder: "Reason", "data-autofocus": true, autocomplete: "off", required: true, disabled: ui.busy });
+  return h("form", {
+    class: "stack",
+    onsubmit: (e) => { e.preventDefault(); if (reason.value.trim()) act("Decline", reason.value.trim()); },
+  },
+  lead(question, "decline-reason"),
+  reason,
+  h("div", { class: "row" },
+    h("button", { class: "btn", type: "button", disabled: ui.busy, onclick: () => { ui.declining = false; render(true); } }, "Back"),
+    h("button", { class: "btn danger", type: "submit", disabled: ui.busy }, label)));
+}
+
 function invitation(s, p) {
   const from = p.Roster.find((m) => m.ID === p.Initiator);
-  const reason = ui.declining && field("declineReason", { id: "decline-reason", placeholder: "Reason", "data-autofocus": true, autocomplete: "off", required: true, disabled: ui.busy });
   return [
     h("h1", {}, "You're invited to a Group"),
     h("p", { class: "sub" }, `${from?.Name || "Another device"} invites this device to form a Group with:`),
     h("div", { class: "devices" }, p.Roster.map((m) => deviceRow(m,
       m.Self ? chip("This Device") : m.ID === p.Initiator ? chip("Invited you", "ok") : null))),
     ui.declining
-      ? h("form", {
-        class: "stack",
-        onsubmit: (e) => { e.preventDefault(); if (reason.value.trim()) act("Decline", reason.value.trim()); },
-      },
-      lead("Why decline? The other devices see this in their logs.", "decline-reason"),
-      reason,
-      h("div", { class: "row" },
-        h("button", { class: "btn", type: "button", disabled: ui.busy, onclick: () => { ui.declining = false; render(true); } }, "Back"),
-        h("button", { class: "btn danger", type: "submit", disabled: ui.busy }, "Decline")))
+      ? declineForm("Why decline? The other devices see this in their logs.", "Decline")
       : h("div", { class: "row" },
         h("button", { class: "btn", type: "button", disabled: ui.busy, onclick: () => { ui.declining = true; render(true); } }, "Decline"),
         h("button", { class: "btn bright", type: "button", disabled: ui.busy, onclick: () => act("Accept") }, "Accept")),
@@ -558,7 +565,14 @@ function waiting(s, f, p) {
     undelivered.length > 0 && h("div", { class: "warning", role: "alert" },
       "Some devices haven't heard that this one accepted. Check they're online, then try again.",
       h("button", { class: "btn bright", type: "button", disabled: ui.busy, onclick: () => act("Accept") }, "Try again")),
-    undelivered.length === 0 && h("div", { class: "progress wide", role: "progressbar", "aria-label": "Waiting for devices to accept" }),
+    undelivered.length === 0 && !ui.declining && h("div", { class: "progress wide", role: "progressbar", "aria-label": "Waiting for devices to accept" }),
+    ui.declining
+      ? declineForm(p.Mine
+        ? "Why withdraw? The invitation is cancelled on every device, which see this in their logs. You can then invite again."
+        : "Why decline? This cancels the invitation on every device, which see this in their logs.", p.Mine ? "Withdraw" : "Decline")
+      : h("div", { class: "row" },
+        h("button", { class: "btn", type: "button", disabled: ui.busy, onclick: () => { ui.declining = true; render(true); } },
+          p.Mine ? "Withdraw invitation" : "Decline after all")),
   ];
 }
 

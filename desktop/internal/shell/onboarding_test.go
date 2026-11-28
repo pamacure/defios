@@ -219,6 +219,21 @@ func TestDecliningAProposalFreesTheGroupForAnother(t *testing.T) {
 	}
 }
 
+func TestWithdrawingYourOwnProposalFreesTheGroupForAnother(t *testing.T) {
+	r, s := forming(t)
+	r.node.mu.Lock()
+	r.node.discovered = []node.DiscoveredNode{{NodeID: "b0b", DisplayName: "bob"}}
+	r.node.mu.Unlock()
+	s.Discover()
+	if st := s.Propose([]string{"b0b"}); st.Forming.Proposal == nil || !st.Forming.Proposal.Mine {
+		t.Fatalf("proposed: %+v %+v", st, st.Forming)
+	}
+	st := s.Decline("left a device out")
+	if st.View != shell.ViewForming || st.Forming.Proposal != nil || st.Problem != nil {
+		t.Fatalf("after withdrawing: %+v %+v", st, st.Forming)
+	}
+}
+
 // A step 2 refusal while adding a Group is the add form's: leaving the form
 // dismisses it, so the served pages do not keep showing it.
 func TestLeavingAddGroupDismissesItsProblem(t *testing.T) {

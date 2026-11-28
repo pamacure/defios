@@ -74,3 +74,35 @@ func TestThreeNodesFormAGroupAndMintATwoOfThreeKey(t *testing.T) {
 		})
 	}
 }
+
+// The initiator can withdraw a proposal no Node has finished: every Node,
+// including one that already accepted, is freed for another proposal, and
+// the Group itself stays.
+func TestTheInitiatorWithdrawsAPendingProposalFromEveryNode(t *testing.T) {
+	m := newMesh()
+	alice, bob, carol := join(t, m, "alice"), join(t, m, "bob"), join(t, m, "carol")
+	ctx := context.Background()
+	f, err := alice.h.Propose(ctx, "alpha", []string{alice.id, bob.id, carol.id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next(t, bob.events, proposalEvent)
+	next(t, carol.events, proposalEvent)
+	if _, err := bob.h.Accept(ctx, "alpha", f.GroupID); err != nil {
+		t.Fatal(err)
+	}
+	if f, err = alice.h.Decline(ctx, "alpha", f.GroupID, "withdrawn"); err != nil || f.Status != "declined" || len(f.Undelivered) != 0 {
+		t.Fatalf("withdraw: %+v, %v", f, err)
+	}
+	for _, mb := range []*member{alice, bob, carol} {
+		retry(t, func() error {
+			if g := groupStatus(t, mb.h, "alpha"); g.Status != node.StatusUnformed {
+				return fmt.Errorf("%s after withdraw: %+v", mb.id[:8], g)
+			}
+			return nil
+		})
+	}
+	if _, err := alice.h.Propose(ctx, "alpha", []string{alice.id, bob.id}); err != nil {
+		t.Fatalf("proposing again: %v", err)
+	}
+}
