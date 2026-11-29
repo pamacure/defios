@@ -111,10 +111,11 @@ func TestEveryChainPluginOffersTheSameItems(t *testing.T) {
 	}
 }
 
-// defios offers work-in-a-group, for what no chain decides, and
-// write-triggers, for writing Triggers (ADR 0046): reviewing a Sign
-// Request is each chain Plugin's (ADR 0042).
-func TestDefiosOffersWorkInAGroupAndWriteTriggers(t *testing.T) {
+// defios offers build-agents, for writing Agent Profiles (ADR 0048),
+// work-in-a-group, for what no chain decides, and write-triggers, for
+// writing Triggers (ADR 0046): reviewing a Sign Request is each chain
+// Plugin's (ADR 0042).
+func TestDefiosOffersItsSkills(t *testing.T) {
 	all, err := plugin.All(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -123,8 +124,8 @@ func TestDefiosOffersWorkInAGroupAndWriteTriggers(t *testing.T) {
 		if p.Name != "defios" {
 			continue
 		}
-		if skills := skillNames(p); !slices.Equal(skills, []string{"work-in-a-group", "write-triggers"}) {
-			t.Fatalf("built-in Plugin defios offers Skills %v, want [work-in-a-group write-triggers]", skills)
+		if skills := skillNames(p); !slices.Equal(skills, []string{"build-agents", "work-in-a-group", "write-triggers"}) {
+			t.Fatalf("built-in Plugin defios offers Skills %v, want [build-agents work-in-a-group write-triggers]", skills)
 		}
 		return
 	}
