@@ -93,7 +93,7 @@ A Tool that acts on one Key, such as `sign_accept` or `chain_fill`. An Agent Pro
 _Avoid_: sign tool (they are not all signing), conversation tool
 
 **Group Tool**:
-A Tool that acts on the Group as a whole, such as `job_add` or `hook_edit`, which write this Node's Triggers and Jobs. An Agent Profile granted one is includable only in Group-level talk, never in a Key's Conversation, and may grant no Key Tool. Tools of neither kind, such as the `talk_` Tools, go anywhere.
+A Tool that acts on the Group as a whole, such as `job_add` or `hook_edit`, which write this Node's Triggers and Jobs, or `profile_add`, which writes an Agent Profile that nothing includes yet. An Agent Profile granted one is includable only in Group-level talk, never in a Key's Conversation, and may grant no Key Tool. Tools of neither kind, such as the `talk_` Tools, go anywhere.
 _Avoid_: admin tool, config tool, trigger tool
 
 **Plugin**:
