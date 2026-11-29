@@ -153,8 +153,8 @@ func (b builderProfiles) checked(p config.Profile) (config.Profile, error) {
 
 // BuilderProviders is group's Providers as a serve's provider_ Tools read
 // them (ADR 0048), in Group-level talk, a key found with passphrase as
-// serving finds it. What it gives back, errors included, holds no api_key
-// reference or Secret value.
+// serving finds it. What it gives back, errors included, holds no Secret
+// value; it names the Secret a Provider's key is, as secret_list would.
 func (h *Host) BuilderProviders(group string, passphrase Passphrase) serve.Providers {
 	return builderProviders{h: h, group: group, passphrase: passphrase}
 }
@@ -172,7 +172,7 @@ func (b builderProviders) ProviderList(ctx context.Context) ([]serve.ProviderInf
 	}
 	out := make([]serve.ProviderInfo, len(list))
 	for i, p := range list {
-		out[i] = serve.ProviderInfo{Alias: p.Alias, Shape: p.Shape, URL: p.URL}
+		out[i] = serve.ProviderInfo{Alias: p.Alias, Shape: p.Shape, URL: p.URL, Secret: strings.TrimPrefix(p.APIKey, "$")}
 	}
 	return out, nil
 }
@@ -194,19 +194,14 @@ func (b builderProviders) ProviderModels(ctx context.Context, alias string) ([]s
 }
 
 // keyless is err from listing the models of a Provider whose api_key
-// reference is ref, as a model may read it: a key found nowhere said so
-// without naming it, else err's message, ref and the api_key field's name
-// taken out, with no chain to
-// reach what ProviderModels has redacted from it.
+// reference is ref, as a model may read it: a key found nowhere said so,
+// naming its Secret, else err's message alone, with no chain to reach what
+// ProviderModels has redacted from it.
 func keyless(ref string, err error) error {
 	if errors.Is(err, secret.ErrUnresolved) || errors.Is(err, ErrNoPassphrase) || errors.Is(err, ErrLocked) {
-		return errors.New("its API key cannot be found: ask a person to set its Secret")
+		return fmt.Errorf("its API key, Secret %s, cannot be found: ask a person to set it", strings.TrimPrefix(ref, "$"))
 	}
-	msg := strings.ReplaceAll(err.Error(), "api_key", "API key")
-	if ref != "" {
-		msg = strings.ReplaceAll(msg, ref, "its API key")
-	}
-	return errors.New(msg)
+	return errors.New(err.Error())
 }
 
 // BuilderSecrets is group's Secret names as a serve's secret_list reads

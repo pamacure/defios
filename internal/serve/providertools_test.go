@@ -16,8 +16,9 @@ import (
 	"defios.com/internal/serve"
 )
 
-// The Secret values and references providerPair's Providers are called
-// with, none of which a Tool may give back.
+// The Secret values providerPair's Providers are called with, which no
+// Tool may give back, and the references to them, which it may: secret_list
+// gives every Secret's name.
 const (
 	listerKey    = "sk-lister-secret"
 	brokenKey    = "sk-broken-secret"
@@ -68,10 +69,10 @@ func providerPair(t *testing.T) (a *node, provider *fakeProvider) {
 	return a, provider
 }
 
-// noKeyMaterial fails t if r holds an api_key reference or a Secret value.
+// noKeyMaterial fails t if r holds a Secret value.
 func noKeyMaterial(t *testing.T, what, r string) {
 	t.Helper()
-	for _, k := range []string{listerKey, brokenKey, listerKeyRef, brokenKeyRef, missingRef, "$ANTHROPIC_KEY", "sk-alice", "api_key"} {
+	for _, k := range []string{listerKey, brokenKey, "sk-alice"} {
 		if strings.Contains(r, k) {
 			t.Errorf("%s gives %q: %s", what, k, r)
 		}
@@ -79,8 +80,8 @@ func noKeyMaterial(t *testing.T, what, r string) {
 }
 
 // An agent lists the Providers in force in this Group's Group-level talk,
-// each by alias, API Shape and URL, and a Provider's Model IDs, sorted
-// (ADR 0048); neither gives a key or its reference.
+// each by alias, API Shape, URL and the Secret its key is, and a
+// Provider's Model IDs, sorted (ADR 0048); neither gives a key.
 func TestAnAgentListsProvidersAndTheirModels(t *testing.T) {
 	a, provider := providerPair(t)
 	got := runCalls(t, a, provider, [][2]string{
@@ -96,9 +97,10 @@ func TestAnAgentListsProvidersAndTheirModels(t *testing.T) {
 	list := unescaped(got[0])
 	for _, want := range []string{
 		`[{"alias":"broken","shape":"messages","url":"http://`,
-		`{"alias":"claude","shape":"messages","url":"` + provider.URL + `/v1/messages"}`,
+		`/broken/v1/messages","secret":"BROKEN_KEY"}`,
+		`{"alias":"claude","shape":"messages","url":"` + provider.URL + `/v1/messages","secret":"ANTHROPIC_KEY"}`,
 		`{"alias":"lister","shape":"messages","url":"`,
-		`{"alias":"nokey"`,
+		`/nokey/v1/messages","secret":"MISSING_KEY"}`,
 	} {
 		if !strings.Contains(list, want) {
 			t.Errorf("provider_list lacks %s: %s", want, list)
@@ -110,8 +112,8 @@ func TestAnAgentListsProvidersAndTheirModels(t *testing.T) {
 }
 
 // provider_models refuses an alias not in force, naming those that are,
-// and gives a Provider's failure, or a key found nowhere, as a Tool error
-// with no key material in it.
+// and gives a Provider's failure, or a key found nowhere, naming its
+// Secret, as a Tool error with no key in it.
 func TestProviderToolsRefuse(t *testing.T) {
 	a, provider := providerPair(t)
 	cases := []struct{ tool, input, want string }{
@@ -119,7 +121,7 @@ func TestProviderToolsRefuse(t *testing.T) {
 		{"provider_models", `{}`, `its input must be {\"provider\": `},
 		{"provider_models", `{"provider":"gpt"}`, `\"gpt\" is not in force in this Group's Group-level talk: give one of broken, claude, lister, nokey`},
 		{"provider_models", `{"provider":"broken"}`, "401 Unauthorized"},
-		{"provider_models", `{"provider":"nokey"}`, "API key"},
+		{"provider_models", `{"provider":"nokey"}`, "its API key, Secret MISSING_KEY, cannot be found: ask a person to set it"},
 	}
 	calls := make([][2]string, len(cases))
 	for i, c := range cases {

@@ -40,7 +40,8 @@ is included, builders cannot change it. This extends
     force in this Group's Group-level talk. A Conversation's override of a
     Provider is out of scope.
   - `provider_list` gives each Provider's alias, API Shape and URL, and
-    never its `api_key` reference or body.
+    the name of the Secret its `api_key` references, but never its body.
+    A Secret's name is no credential, and `secret_list` gives every one.
   - `provider_models {provider}` lists that Provider's Model IDs, calling it
     with its key, which the Node finds as serving does. Only the IDs come
     back.

@@ -22,22 +22,25 @@ type Providers interface {
 	// talk, by alias.
 	ProviderList(ctx context.Context) ([]ProviderInfo, error)
 	// ProviderModels is the Model IDs Provider alias serves, sorted,
-	// called with its key, found as serving finds it. Its error holds
-	// neither the key nor its reference.
+	// called with its key, found as serving finds it. Its error holds no
+	// key.
 	ProviderModels(ctx context.Context, alias string) ([]string, error)
 }
 
-// ProviderInfo is what provider_list gives of a Provider: never its
-// api_key reference or body.
+// ProviderInfo is what provider_list gives of a Provider: never its key
+// or body.
 type ProviderInfo struct {
 	Alias string `json:"alias"`
 	Shape string `json:"shape"` // the API Shape its api_path picks
 	URL   string `json:"url"`   // where it is called
+	// Secret is the name of the Secret its api_key references, as
+	// secret_list gives it; "" for none.
+	Secret string `json:"secret,omitempty"`
 }
 
 // Each provider_ Tool's description.
 var providerToolDescriptions = map[string]string{
-	config.ToolProviderList: `List the Providers in force in this Group's Group-level talk, as JSON: [{"alias":"<alias>","shape":"<API Shape>","url":"<where it is called>"}]. ` +
+	config.ToolProviderList: `List the Providers in force in this Group's Group-level talk, as JSON: [{"alias":"<alias>","shape":"<API Shape>","url":"<where it is called>","secret":"<the Secret its API key is, if any>"}]. ` +
 		"An Agent Profile's provider is one of these aliases. Read-only.",
 	config.ToolProviderModels: `List the Model IDs a Provider serves, sorted, as JSON: ["<Model ID>", …]. Give {"provider": "<alias>"}, one provider_list gives. ` +
 		"An Agent Profile's body sets one as its model. Read-only.",
