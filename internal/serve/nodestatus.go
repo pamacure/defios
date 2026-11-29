@@ -36,7 +36,8 @@ type RosterReach struct {
 
 // NodeStatus snapshots the running serve. A Roster Node is reachable when
 // it is this Node, or when its live Identity, fetched over the tailnet,
-// carries the keys the Roster pinned, as `group inspect` judges it.
+// carries the keys the Roster pinned and it is serving this Group now
+// (ADR 0047): the same Node serving another of its Groups is not.
 // Discovery here logs nothing and skips peers the control plane reports
 // offline, so a host may poll it.
 func (r *Running) NodeStatus(ctx context.Context) NodeStatus {
@@ -61,11 +62,12 @@ func (r *Running) NodeStatus(ctx context.Context) NodeStatus {
 			live[d.NodeID] = d
 		}
 	}
-	for _, n := range rec.Roster().Nodes() {
+	roster := rec.Roster()
+	for _, n := range roster.Nodes() {
 		row := RosterReach{NodeID: n.NodeID, DisplayName: n.DisplayName}
 		if n.NodeID == s.opts.Node.NodeID {
 			row.Reachable = true
-		} else if d, ok := live[n.NodeID]; ok && sameKeys(n, d.RosterNode) {
+		} else if d, ok := live[n.NodeID]; ok && d.in(roster) {
 			row.Reachable = true
 			row.DisplayName = d.DisplayName
 		}

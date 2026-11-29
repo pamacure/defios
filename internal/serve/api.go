@@ -58,6 +58,9 @@ func (s *server) formationHandler() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/x-protobuf")
+		if rec, ok := s.slot.Current(); ok {
+			w.Header().Set(servingHeader, rec.GroupID().String())
+		}
 		w.Write(raw)
 	})
 	s.formationRoutes(mux)

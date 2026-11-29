@@ -22,7 +22,9 @@ const lookEvery = 3 * time.Second
 // machine, and while the original's registration stands it gets another
 // name. So the dialer reaches a Roster Node at the tailnet IP of the peer
 // whose Identity verifies as that Node, and by the pinned name only when no
-// such peer is found (ADR 0035).
+// such peer is found (ADR 0035). The peer must also be serving this
+// Group: the same Node serving another of its Groups is not reached here
+// (ADR 0047).
 type rosterDialer struct {
 	s      *server
 	roster group.Roster
@@ -113,10 +115,10 @@ func (d *rosterDialer) look(ctx context.Context, want group.RosterNode) (string,
 		return "", false
 	}
 	for _, f := range found {
-		n, ok := d.roster.Lookup(f.NodeID)
-		if !ok || !sameKeys(n, f.RosterNode) {
-			continue
+		if !f.in(d.roster) {
+			continue // another Node, or this one serving another Group
 		}
+		n, _ := d.roster.Lookup(f.NodeID)
 		d.mu.Lock()
 		was := d.at[n.NodeID]
 		d.at[n.NodeID] = f.peer.IP

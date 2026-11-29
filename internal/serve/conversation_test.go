@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -166,6 +167,8 @@ func commitEnvelope(t *testing.T, a, b *node, signed cosl.Signed) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Every connection to the gate opens with the Group ID (ADR 0047).
+	gid := group.GroupID([]identity.ID{a.id.NodeID, b.id.NodeID})
 	deadline := time.Now().Add(20 * time.Second)
 	var last error
 	for time.Now().Before(deadline) {
@@ -174,7 +177,14 @@ func commitEnvelope(t *testing.T, a, b *node, signed cosl.Signed) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			resp, err := n.tailnet.HTTPClient().Do(req)
+			client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := n.tailnet.Dial(ctx, network, addr)
+				if err == nil {
+					_, err = conn.Write(gid[:])
+				}
+				return conn, err
+			}}}
+			resp, err := client.Do(req)
 			if err != nil {
 				last = err
 				continue

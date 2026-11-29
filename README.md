@@ -19,6 +19,19 @@ headscale users list -o json
 headscale preauthkeys create --user <id> --reusable --expiration 24h -o json   # run once per machine
 ```
 
+If one headscale server hosts several Groups, give each Group its own user. Then set an ACL policy so each user's machines reach only each other. Without a policy, headscale lets every machine reach every other, whatever its user:
+
+```json
+{
+  "acls": [
+    { "action": "accept", "src": ["homenet@"],  "dst": ["homenet@:*"] },
+    { "action": "accept", "src": ["cloudnet@"], "dst": ["cloudnet@:*"] }
+  ]
+}
+```
+
+DeFiOS keeps Groups apart even without the policy (ADR 0047), but the policy also stops one Group's machines from seeing another's.
+
 ## Install
 
 ```bash

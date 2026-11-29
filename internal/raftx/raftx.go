@@ -148,6 +148,7 @@ func Open(o Options) (*Replica, error) {
 		return nil, fmt.Errorf("raftx: %w", err)
 	}
 
+	o.Transport = groupTransport{Transport: o.Transport, gid: o.Roster.GroupID()}
 	conf := raft.DefaultConfig()
 	conf.LocalID = serverID(o.Self)
 	conf.HeartbeatTimeout = heartbeatTimeout

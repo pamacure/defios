@@ -24,12 +24,28 @@ const (
 	identityMaxBytes     = 64 << 10
 )
 
+// servingHeader names, beside a Node's Identity, the Group its serve holds
+// now, pending or valid, and is absent while it holds none. A Node shows
+// the same Identity in each of its Groups, so the Identity alone cannot
+// say whether the Node that answers is serving this one (ADR 0047).
+const servingHeader = "Defios-Serving-Group"
+
 // discovered is one tailnet peer whose Identity verified: the Roster view
-// of it, the signed wire Identity a proposal carries, and where it was.
+// of it, the signed wire Identity a proposal carries, where it was, and
+// the Group it serves, if it holds one.
 type discovered struct {
 	group.RosterNode
 	identity *groupv1.Identity
 	peer     Peer
+	serving  group.ID
+	holds    bool // serving is set
+}
+
+// in reports whether this is roster's Node, with the keys the Roster
+// pinned, and serving roster's Group now.
+func (d discovered) in(roster group.Roster) bool {
+	n, ok := roster.Lookup(d.NodeID)
+	return ok && sameKeys(n, d.RosterNode) && d.holds && d.serving == roster.GroupID()
 }
 
 // discover fetches the Identity of every reachable tailnet peer (§6.1) and
@@ -74,18 +90,26 @@ func (s *server) discoverPeers(ctx context.Context, logf func(string, ...any), o
 	return found, nil
 }
 
-// locate discovers and indexes by Node ID.
-func (s *server) locate(ctx context.Context) (map[identity.ID]discovered, error) {
+// locate discovers and indexes by Node ID. A Node answers on one machine
+// per Group it has joined, so where several answer for one Node, the one
+// prefer accepts is kept (ADR 0047).
+func (s *server) locate(ctx context.Context, prefer func(discovered) bool) (map[identity.ID]discovered, error) {
 	found, err := s.discover(ctx)
 	if err != nil {
 		return nil, err
 	}
 	byID := make(map[identity.ID]discovered, len(found))
 	for _, d := range found {
+		if had, ok := byID[d.NodeID]; ok && (prefer(had) || !prefer(d)) {
+			continue
+		}
 		byID[d.NodeID] = d
 	}
 	return byID, nil
 }
+
+// free: a proposal goes where the Node serves no Group yet.
+func free(d discovered) bool { return !d.holds }
 
 func fetchIdentity(ctx context.Context, client *http.Client, p Peer) (discovered, error) {
 	ctx, cancel := context.WithTimeout(ctx, identityFetchTimeout)
@@ -114,7 +138,15 @@ func fetchIdentity(ctx context.Context, client *http.Client, p Peer) (discovered
 	if err != nil {
 		return discovered{}, err
 	}
-	return discovered{RosterNode: n, identity: id, peer: p}, nil
+	d := discovered{RosterNode: n, identity: id, peer: p}
+	if h := resp.Header.Get(servingHeader); h != "" {
+		gid, err := group.ParseID(h)
+		if err != nil {
+			return discovered{}, fmt.Errorf("identity: %s: %w", servingHeader, err)
+		}
+		d.serving, d.holds = gid, true
+	}
+	return d, nil
 }
 
 // formationURL addresses path on p's formation port.

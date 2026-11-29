@@ -174,7 +174,7 @@ func (s *server) groupCreate(ctx context.Context, nodeIDs []identity.ID) (GroupV
 		return GroupView{}, fmt.Errorf("%w (%s, %s)", group.ErrOneGroup, rec.GroupID(), rec.Status())
 	}
 
-	located, err := s.locate(ctx)
+	located, err := s.locate(ctx, free)
 	if err != nil {
 		return GroupView{}, err
 	}
@@ -247,7 +247,8 @@ func (s *server) groupDecline(ctx context.Context, gid group.ID, reason string) 
 // deliverTo posts msg to every other Node on roster and returns the Node
 // IDs it could not reach or that refused.
 func (s *server) deliverTo(ctx context.Context, roster group.Roster, path string, msg proto.Message) []string {
-	located, err := s.locate(ctx)
+	gid := roster.GroupID()
+	located, err := s.locate(ctx, func(d discovered) bool { return d.holds && d.serving == gid })
 	if err != nil {
 		s.opts.Logf("serve: %v", err)
 	}
