@@ -22,13 +22,17 @@ func (s *server) nodes(ctx context.Context) ([]NodeSummary, error) {
 	}
 	out := make([]NodeSummary, 0, len(found))
 	for _, n := range found {
-		out = append(out, NodeSummary{
+		sum := NodeSummary{
 			NodeID:              n.NodeID.String(),
 			DisplayName:         n.DisplayName,
 			Hostname:            n.TsnetHostname,
 			AuthPublicKey:       hex.EncodeToString(n.AuthPublicKey),
 			EncryptionPublicKey: hex.EncodeToString(n.EncryptionPublicKey),
-		})
+		}
+		if n.holds {
+			sum.ServingGroup = n.serving.String()
+		}
+		out = append(out, sum)
 	}
 	return out, nil
 }

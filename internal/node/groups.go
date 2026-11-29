@@ -246,8 +246,12 @@ func (h *Host) InspectGroup(ctx context.Context, groupAlias string) (GroupDetail
 	if api, err := h.reach(ctx, groupAlias); err == nil {
 		served = true
 		if nodes, err := discover(ctx, api); err == nil {
+			// A Node answers on one machine per Group it has joined; keep
+			// the one serving this Group.
 			for _, n := range nodes {
-				live[n.NodeID] = n
+				if had, ok := live[n.NodeID]; !ok || had.ServingGroup != rec.GroupID().String() {
+					live[n.NodeID] = n
+				}
 			}
 		}
 	}
@@ -264,7 +268,9 @@ func (h *Host) InspectGroup(ctx context.Context, groupAlias string) (GroupDetail
 		}
 		if n.NodeID == h.pub.NodeID {
 			row.Reachable = served
-		} else if l, ok := live[row.NodeID]; ok && l.AuthPublicKey == row.AuthPublicKey && l.EncryptionPublicKey == row.EncryptionPublicKey {
+		} else if l, ok := live[row.NodeID]; ok && l.AuthPublicKey == row.AuthPublicKey && l.EncryptionPublicKey == row.EncryptionPublicKey && l.ServingGroup == d.GroupID {
+			// The same Node serving another of its Groups is not reachable
+			// in this one (ADR 0047).
 			row.Reachable = true
 			row.DisplayName, row.Hostname = l.DisplayName, l.Hostname
 		}

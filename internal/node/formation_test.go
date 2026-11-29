@@ -317,3 +317,49 @@ func TestInspectGroupShowsAPendingProposalsInitiatorAndWhoHasAccepted(t *testing
 		}
 	}
 }
+
+// A Node serving another of its Groups answers on that Group's machine
+// with the same Identity; inspect does not count it reachable in this one
+// (ADR 0047).
+func TestInspectGroupDoesNotReachANodeServingAnotherGroup(t *testing.T) {
+	m := newMesh()
+	alice, bob := join(t, m, "alice"), join(t, m, "bob")
+	ctx := context.Background()
+	f, err := alice.h.Propose(ctx, "alpha", []string{alice.id, bob.id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next(t, bob.events, proposalEvent)
+	if _, err := bob.h.Accept(ctx, "alpha", f.GroupID); err != nil {
+		t.Fatal(err)
+	}
+	reachable := func() bool {
+		t.Helper()
+		d, err := alice.h.InspectGroup(ctx, "alpha")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range d.Roster {
+			if n.NodeID == bob.id {
+				return n.Reachable
+			}
+		}
+		t.Fatal("bob not on the Roster")
+		return false
+	}
+	if !reachable() {
+		t.Fatal("bob serving alpha is not reachable")
+	}
+
+	if err := bob.h.Switch("beta"); err != nil {
+		t.Fatal(err)
+	}
+	until(t, bob.events, func(s node.Status) bool { return s.Group == "beta" && s.TailnetUp })
+	found, err := alice.h.Discover(ctx, "alpha")
+	if err != nil || len(found) != 1 || found[0].NodeID != bob.id {
+		t.Fatalf("alice discovered %+v, %v; want bob on beta's machine", found, err)
+	}
+	if reachable() {
+		t.Fatal("bob serving beta shows reachable in alpha")
+	}
+}

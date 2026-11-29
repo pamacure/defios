@@ -55,6 +55,7 @@ type DiscoveredNode struct {
 	Hostname            string
 	AuthPublicKey       string // hex
 	EncryptionPublicKey string // hex
+	ServingGroup        string // the Group ID its serve holds now; "" for none
 }
 
 // Formation is a Group after a formation operation.

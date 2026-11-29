@@ -46,6 +46,9 @@ type NodeSummary struct {
 	Hostname            string `json:"hostname"`
 	AuthPublicKey       string `json:"auth_public_key"`
 	EncryptionPublicKey string `json:"encryption_public_key"`
+	// ServingGroup is the Group ID that Node's serve holds now, empty
+	// while it holds none (ADR 0047).
+	ServingGroup string `json:"serving_group,omitempty"`
 }
 
 // formationHandler is what other Nodes reach on :4634.

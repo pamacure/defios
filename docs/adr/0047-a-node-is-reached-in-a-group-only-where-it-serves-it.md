@@ -19,8 +19,8 @@ relied on:
 - A Node's `GET /v1/identity` reply carries a `Defios-Serving-Group` header
   with the Group ID its serve holds now, pending or valid. The header is
   absent while it holds none.
-- `NodeStatus` and the roster dialer count a peer as a Roster Node only when
-  it also serves this Group.
+- `NodeStatus`, the roster dialer and `group inspect` count a peer as a
+  Roster Node only when it also serves this Group.
 - Formation messages go to the matching machine when a Node answers on
   several. A proposal goes to the one serving no Group, and an accept or
   decline to the one holding that Group.
