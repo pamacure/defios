@@ -5,3 +5,4 @@ description = "DeFiOS's own Plugin for working on Ethereum Networks."
 [mcp.tx]
 command = "defios"
 args = ["mcp", "ethereum/tx"]
+description = "Offline: decode Ethereum call data by signature, ABI or token standard, and convert addresses and units."

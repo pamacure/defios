@@ -5,3 +5,4 @@ description = "DeFiOS's own Plugin for working on Bitcoin Networks."
 [mcp.tx]
 command = "defios"
 args = ["mcp", "bitcoin/tx"]
+description = "Offline: decode a Bitcoin intent's inputs, outputs and fee, read addresses and convert units."

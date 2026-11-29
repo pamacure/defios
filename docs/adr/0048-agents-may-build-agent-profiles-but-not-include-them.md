@@ -115,3 +115,6 @@ is included, builders cannot change it. This extends
   among them, but no agent can bring one into talk.
 - `config.Profile` gains `by`, which a person's save through a front end
   clears.
+- A Plugin's `[mcp.<server>]` table gains an optional one-line
+  `description`, which `plugin_list {plugin}` gives beside the Secrets the
+  Server asks for, as Skills have theirs.

@@ -663,6 +663,7 @@ func (h *Host) start(passphrase, alias string) (*serving, error) {
 		AuthKey:    authKey,
 		Logf:       logf,
 	})
+	held := func() (string, bool, error) { return passphrase, true, nil }
 	ctx, cancel := context.WithCancel(context.Background())
 	run, err := serve.Start(ctx, serve.Options{
 		Paths:             h.p,
@@ -679,7 +680,8 @@ func (h *Host) start(passphrase, alias string) (*serving, error) {
 		Getenv:            h.o.Getenv,
 		Secrets:           secrets,
 		Profiles:          h.BuilderProfiles(),
-		Providers:         h.BuilderProviders(alias, func() (string, bool, error) { return passphrase, true, nil }),
+		Providers:         h.BuilderProviders(alias, held),
+		SecretNames:       h.BuilderSecrets(alias, held),
 		OnProposal: func(p group.Proposal) {
 			ev := &Proposal{Group: alias, GroupID: p.GroupID.String(), Initiator: p.Initiator.String()}
 			for _, n := range p.Roster.Nodes() {

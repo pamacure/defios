@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"defios.com/internal/node"
@@ -243,5 +244,41 @@ func TestCheckPassphraseTellsWhetherThePassphraseOpensTheVault(t *testing.T) {
 	}
 	if err := h.CheckPassphrase("nope"); !errors.Is(err, vault.ErrBadPassphrase) {
 		t.Fatalf("a wrong passphrase: %v; want vault.ErrBadPassphrase", err)
+	}
+}
+
+// BuilderSecrets, as secret_list reads them, gives each of a Group's
+// Secret names, the environment's and the Vault's, and neither a value
+// nor where it comes from (ADR 0048).
+func TestBuilderSecretsAreNamesOnly(t *testing.T) {
+	ctx := context.Background()
+	h, err := node.Open(nodeDir(t), node.Options{
+		Getenv: func(k string) string {
+			if k == "ANTHROPIC_KEY" {
+				return "sk-from-env"
+			}
+			return ""
+		},
+		NewTailnet: func(serve.TsnetOptions) serve.Tailnet { return loopTailnet{} },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Lock() })
+	if _, err := h.AddProvider(ctx, "alpha", node.GroupTalk, "anthropic", node.ProviderEdit{APIKey: ptr("$ANTHROPIC_KEY")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.SetSecret(ctx, "alpha", "ETH_RPC", "https://rpc.example/key", given(passphrase)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.BuilderSecrets("alpha", given(passphrase))(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"ANTHROPIC_KEY", "ETH_RPC", "TS_AUTHKEY"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("BuilderSecrets = %q; want %q", got, want)
+	}
+	if _, err := h.BuilderSecrets("alpha", given("wrong"))(ctx); err == nil || strings.Contains(err.Error(), "sk-from-env") {
+		t.Fatalf("BuilderSecrets with the wrong passphrase: %v", err)
 	}
 }

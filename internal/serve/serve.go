@@ -134,6 +134,9 @@ type Options struct {
 	// Providers are the served Group's Providers as provider_list and
 	// provider_models read them (ADR 0048); nil, and those Tools refuse.
 	Providers Providers
+	// SecretNames are the served Group's Secret names as secret_list reads
+	// them (ADR 0048), never a value or its source; nil, and it refuses.
+	SecretNames func(context.Context) ([]string, error)
 }
 
 // Run binds the socket and answers the local API at once, then joins the

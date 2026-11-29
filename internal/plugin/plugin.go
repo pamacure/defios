@@ -49,6 +49,8 @@ type Server struct {
 	// Env are the names of the environment variables it asks for, each
 	// granted a Secret by the profile that grants it.
 	Env []string `toml:"env"`
+	// Description is one line on what it is for; optional.
+	Description string `toml:"description"`
 }
 
 // CommandLine is the server's command and arguments as one line.

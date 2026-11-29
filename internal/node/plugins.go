@@ -57,9 +57,9 @@ type PluginSkill struct {
 // PluginServer is one MCP Server a Plugin brings: the program it would
 // run on this machine, and the variables it asks for.
 type PluginServer struct {
-	Name        string
-	CommandLine string
-	Env         []string
+	Name, Description string
+	CommandLine       string
+	Env               []string
 }
 
 // PluginPin is a Plugin's entry in plugins.lock.
@@ -195,7 +195,7 @@ func pluginOf(p plugin.Plugin, e plugin.LockEntry) Plugin {
 	for _, name := range p.ServerNames() {
 		s := p.Servers[name]
 		// Env is [] for none, never null, as the desktop page reads it.
-		out.Servers = append(out.Servers, PluginServer{Name: name, CommandLine: s.CommandLine(), Env: append([]string{}, s.Env...)})
+		out.Servers = append(out.Servers, PluginServer{Name: name, Description: s.Description, CommandLine: s.CommandLine(), Env: append([]string{}, s.Env...)})
 	}
 	return out
 }

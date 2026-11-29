@@ -208,3 +208,20 @@ func keyless(ref string, err error) error {
 	}
 	return errors.New(msg)
 }
+
+// BuilderSecrets is group's Secret names as a serve's secret_list reads
+// them (ADR 0048), as Secrets lists them with passphrase: names only,
+// never a value or where it comes from.
+func (h *Host) BuilderSecrets(group string, passphrase Passphrase) func(context.Context) ([]string, error) {
+	return func(ctx context.Context) ([]string, error) {
+		list, err := h.Secrets(ctx, group, passphrase)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]string, len(list))
+		for i, s := range list {
+			out[i] = s.Name
+		}
+		return out, nil
+	}
+}
