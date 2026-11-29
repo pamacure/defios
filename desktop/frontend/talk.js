@@ -429,7 +429,7 @@ function center() {
     key.CanSign ? "can sign" : `can't sign: ${key.Reachable} of ${key.T} needed online`);
   return h("section", { class: "chat", "aria-label": convName(conv) },
     h("header", { class: "chat-head" },
-      h("h2", {}, convName(conv)), sign, h("span", { class: "spacer" }), online,
+      h("h2", {}, convName(conv)), headAddress(key), sign, h("span", { class: "spacer" }), online,
       transcriptSizes(),
       h("button", { class: "btn small", type: "button", disabled: tui.busy || !!tui.clearing, onclick: askClear }, "Clear"),
       h("button", {
@@ -442,6 +442,19 @@ function center() {
     tui.clearing && clearConfirm(conv),
     transcript(),
     composer.el);
+}
+
+// headAddress is the Key's address for its Network type beside its name,
+// the first key_address gives, with a button that copies it.
+function headAddress(key) {
+  const ad = key?.Addresses?.[0];
+  if (!ad) return null;
+  return h("span", { class: "head-addr", title: ad.Label },
+    h("span", { class: "addr" }, ad.Address),
+    h("button", {
+      class: "icon-btn copy", type: "button", "aria-label": `Copy ${ad.Label}`, title: `Copy ${ad.Label}`,
+      onclick: (e) => copyText(e, ad.Address),
+    }, icon("copy")));
 }
 
 // transcriptSizes shows, beside Clear, how large each of this device's
