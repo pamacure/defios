@@ -176,7 +176,7 @@ func placed(p config.ResolvedProfile, conv []byte) error {
 // conv's talk from ob and store, talk_summon adding to sum, talk_parties
 // reading sum, the Key Tools scoped to conv's Key, for placed has refused
 // a Key-tier run in Group-level talk (nil conv), and the Group Tools on the
-// served Group, the Trigger-config Tools writing as handle. Those that
+// served Group, the Trigger-config and profile_ Tools writing as handle. Those that
 // write act as this Node under handle, a proposal at the run's depth, and
 // each that succeeds is told to did.
 func (s *server) agentTools(ob *outbox.Outbox, store *cosl.Store, handle string, depth uint32, granted []string, conv []byte, did acted, sum *runSummons) []agent.Tool {
@@ -190,6 +190,10 @@ func (s *server) agentTools(ob *outbox.Outbox, store *cosl.Store, handle string,
 			continue
 		}
 		if t, ok := s.groupReadTool(name); ok {
+			out = append(out, t)
+			continue
+		}
+		if t, ok := s.profileTool(name, handle); ok {
 			out = append(out, t)
 			continue
 		}

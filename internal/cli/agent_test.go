@@ -655,3 +655,26 @@ func TestAgentToolTiersAreRefusedWhereTheyDoNotFit(t *testing.T) {
 	ok("grant", "auditor", groupTool)
 	refused("@auditor grants Group Tools, so may be included only in Group-level talk, not in "+alias+"/ecdsa-ab1111111111", "include", "auditor", "--key", ecdsaKeyRef)
 }
+
+// agent list and show say "written by @<by>" of a profile an agent's
+// profile_ Tool last wrote, and --json gives its by (ADR 0048).
+func TestAgentListAndShowSayWhichAgentWroteIt(t *testing.T) {
+	p := agentsWithKeys(t)
+	writeFile(t, p.AgentProfileFile("scribe"), "provider = \"claude\"\nby = \"builder\"\n")
+	r := run(t, nil, "", "--dir", p.Config, "agent", "list")
+	if want := "scribe  claude  -  -  written by @builder\n"; r.code != 0 || !strings.HasSuffix(r.stdout, want) {
+		t.Fatalf("list: exit %d, stdout %q, stderr %q\nwant it to end %q", r.code, r.stdout, r.stderr, want)
+	}
+	r = run(t, nil, "", "--dir", p.Config, "agent", "show", "scribe")
+	if want := "handle scribe\nprovider claude\nwritten by @builder\n"; r.code != 0 || !strings.HasPrefix(r.stdout, want) {
+		t.Fatalf("show: exit %d, stdout %q, stderr %q\nwant it to start %q", r.code, r.stdout, r.stderr, want)
+	}
+	r = run(t, nil, "", "--dir", p.Config, "agent", "show", "scribe", "--json")
+	var got map[string]any
+	if r.code != 0 || json.Unmarshal([]byte(r.stdout), &got) != nil || got["by"] != "builder" {
+		t.Fatalf("show --json: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	if r := run(t, nil, "", "--dir", p.Config, "agent", "show", "auditor", "--json"); strings.Contains(r.stdout, `"by"`) {
+		t.Errorf("a person's profile gives a by: %s", r.stdout)
+	}
+}

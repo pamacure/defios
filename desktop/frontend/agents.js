@@ -186,7 +186,7 @@ function drawDevice() {
       class: "pitem", "aria-current": !creating && p.Handle === open ? "true" : false, disabled: busy,
       // The open profile's own tab closes it, back to none open.
       onclick: () => openProfile(!creating && p.Handle === open ? "" : p.Handle),
-    }, h("strong", {}, avatar(p.Livery), `@${p.Handle}`), h("span", {}, [p.Provider, p.Model].filter(Boolean).join(" · ")))),
+    }, h("strong", {}, avatar(p.Livery), `@${p.Handle}`), h("span", {}, [p.Provider, p.Model, p.By && `written by @${p.By}`].filter(Boolean).join(" · ")))),
     h("button", { class: "pitem add", "aria-current": creating ? "true" : false, disabled: busy, onclick: () => {
       creating = true; deleting = false; profDraft = null; invalid = null; picked = null; forgetPicks(); draw();
     } }, "+ New agent"));
@@ -444,6 +444,7 @@ function profileHead(o) {
   return h("div", { class: "phead" },
     h("div", { class: "ptitle" },
       h("h3", {}, `@${o.Handle}`),
+      o.By && h("span", { class: "chip warn", title: `An agent, @${o.By}, last wrote this profile. Read it before you include it anywhere.` }, `written by @${o.By}`),
       h("div", { class: "places", "aria-label": "Included in" },
         places.length
           ? [h("span", { class: "hint" }, "Included in"), places.map((p) => h("span", { class: "chip ok" }, `${p.Group} · ${p.Where}`))]

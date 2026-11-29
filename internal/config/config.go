@@ -74,6 +74,10 @@ type Profile struct {
 	// API shape takes. It merges over its Provider's body, which merges over
 	// what DeFiOS writes. ReadFile converts it to JSON values.
 	Body map[string]any `toml:"body,omitempty"`
+	// By is the Handle of the agent that last wrote it with a profile_
+	// Tool, unset for a person's (ADR 0048). A person's write through a
+	// front end clears it; a Livery change or a hand edit does not.
+	By string `toml:"by,omitempty"`
 }
 
 // MCPGrant is a profile's grant of one MCP Server.
@@ -112,6 +116,11 @@ const (
 	// The Group's Job Runs (ADR 0040) and its Keys (ADR 0046).
 	ToolJobRuns = "job_runs"
 	ToolKeyList = "key_list"
+	// The Agent Profile Tools (ADR 0048).
+	ToolProfileList   = "profile_list"
+	ToolProfileAdd    = "profile_add"
+	ToolProfileEdit   = "profile_edit"
+	ToolProfileDelete = "profile_delete"
 )
 
 // ToolSkillLoad reads a granted Skill (ADR 0030). It is offered whenever a
@@ -121,7 +130,8 @@ const ToolSkillLoad = "skill_load"
 // Tools is every built-in Tool, in the order a run offers them.
 var Tools = []string{ToolTalkWrite, ToolTalkRead, ToolTalkSummon, ToolTalkParties, ToolSignList, ToolSignInspect, ToolSignPropose, ToolSignAccept, ToolSignRefuse, ToolChainFill, ToolKeyAddress,
 	ToolJobList, ToolJobAdd, ToolJobEdit, ToolJobDelete, ToolHookList, ToolHookAdd, ToolHookEdit, ToolHookDelete,
-	ToolScheduleList, ToolScheduleAdd, ToolScheduleEdit, ToolScheduleDelete, ToolJobRuns, ToolKeyList}
+	ToolScheduleList, ToolScheduleAdd, ToolScheduleEdit, ToolScheduleDelete, ToolJobRuns, ToolKeyList,
+	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete}
 
 // ValidateTool refuses a name that is no built-in Tool.
 func ValidateTool(name string) error {
@@ -337,6 +347,9 @@ func parseProfile(path string, data []byte) (Profile, error) {
 				return fail("mcp.%q: secrets: %q is listed twice", ref, name)
 			}
 		}
+	}
+	if err := validateBy(p.By); err != nil {
+		return fail("%w", err)
 	}
 	if _, ok := p.Body[""]; ok {
 		return fail("body: a key may not be empty")

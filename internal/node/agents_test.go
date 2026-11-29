@@ -8,6 +8,7 @@ import (
 
 	"defios.com/internal/config"
 	"defios.com/internal/node"
+	"defios.com/internal/serve"
 )
 
 func ptr[T any](v T) *T { return &v }
@@ -308,5 +309,93 @@ func TestAJobsAgentStaysIncludedWhereItAnswers(t *testing.T) {
 	}
 	if _, err := h.ExcludeAgent(ctx, "alpha", conv, "auditor"); err != nil {
 		t.Fatalf("exclude once no Job answers there: %v", err)
+	}
+}
+
+// A person's write through a front end clears the by an agent's profile_
+// Tool wrote: an edit of the profile, a grant or revoke, a saved Agent
+// Brief. A Livery change alone keeps it (ADR 0048).
+func TestAPersonsWriteClearsAnAgentProfilesBy(t *testing.T) {
+	p := nodeDir(t)
+	h, err := node.Open(p, node.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := h.AddAgentProfile(ctx, "scout", node.ProfileEdit{Provider: ptr("claude"), Livery: ptr(node.NoLivery)}); err != nil {
+		t.Fatal(err)
+	}
+	byBuilder := func() {
+		t.Helper()
+		cp, err := config.ReadProfile(p.AgentProfileFile("scout"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cp.By = "builder"
+		if err := config.WriteProfile(p.AgentProfileFile("scout"), cp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	by := func() string {
+		t.Helper()
+		a, err := h.AgentProfile(ctx, "scout")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.By
+	}
+	byBuilder()
+	if got := by(); got != "builder" {
+		t.Fatalf("by %q after an agent's write; want builder", got)
+	}
+	if _, err := h.EditAgentProfile(ctx, "scout", node.ProfileEdit{Livery: ptr("blue-arch")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := by(); got != "builder" {
+		t.Errorf("a Livery change cleared by: %q", got)
+	}
+	writes := map[string]func() error{
+		"edit": func() error {
+			_, err := h.EditAgentProfile(ctx, "scout", node.ProfileEdit{MaxTurns: ptr(7)})
+			return err
+		},
+		"grant":  func() error { _, _, err := h.Grant(ctx, "scout", "talk_summon", nil); return err },
+		"revoke": func() error { _, _, err := h.Revoke(ctx, "scout", "talk_summon"); return err },
+		"brief":  func() error { return h.SetAgentBrief(ctx, "scout", "You scout.") },
+	}
+	for _, name := range []string{"edit", "grant", "revoke", "brief"} {
+		byBuilder()
+		if err := writes[name](); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := by(); got != "" {
+			t.Errorf("a person's %s kept by %q", name, got)
+		}
+	}
+}
+
+// The profile_ Tools' Profiles check, as each writes, that nothing
+// includes the profile: one a person included after the Tool looked is
+// refused with serve.ErrProfileIncluded, and nothing is written (ADR 0048).
+func TestBuilderProfilesRefuseAnIncludedProfileAtTheWrite(t *testing.T) {
+	alice, _, _ := keyed(t, "", "")
+	ctx := context.Background()
+	h := alice.h
+	if _, err := h.AddAgentProfile(ctx, "scout", node.ProfileEdit{Provider: ptr("claude")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.IncludeAgent(ctx, "alpha", node.GroupTalk, "scout"); err != nil {
+		t.Fatal(err)
+	}
+	b := h.BuilderProfiles()
+	err := b.ProfileEdit(ctx, "scout", config.Profile{Provider: "claude", Tools: []string{"talk_write"}, By: "builder"}, nil)
+	if !errors.Is(err, serve.ErrProfileIncluded) {
+		t.Errorf("edit of an included profile: %v; want ErrProfileIncluded", err)
+	}
+	if err := b.ProfileDelete(ctx, "scout"); !errors.Is(err, serve.ErrProfileIncluded) {
+		t.Errorf("delete of an included profile: %v; want ErrProfileIncluded", err)
+	}
+	if a, err := h.AgentProfile(ctx, "scout"); err != nil || a.By != "" || len(a.Tools) != 2 {
+		t.Errorf("scout after the refusals: %+v, %v", a, err)
 	}
 }

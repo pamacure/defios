@@ -128,6 +128,9 @@ type Options struct {
 	// own: only `sign broadcast` does (tests of it). It still watches what
 	// it broadcast (ADR 0045).
 	ManualBroadcast bool
+	// Profiles are this Node's Agent Profiles as the profile_ Tools read
+	// and write them (ADR 0048); nil, and those Tools refuse.
+	Profiles Profiles
 }
 
 // Run binds the socket and answers the local API at once, then joins the

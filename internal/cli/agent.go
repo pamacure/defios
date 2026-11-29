@@ -521,6 +521,9 @@ func runAgentList(ctx context.Context, g *globals, keyQuery string) error {
 		if v.Included {
 			fmt.Fprint(g.app.Stdout, "  [included]")
 		}
+		if v.By != "" {
+			fmt.Fprint(g.app.Stdout, "  "+out.caution("written by @"+v.By))
+		}
 		fmt.Fprintln(g.app.Stdout)
 	}
 	return nil
@@ -544,6 +547,9 @@ func runAgentShow(ctx context.Context, g *globals, handle string) error {
 		return g.emitJSON(v)
 	}
 	fmt.Fprintf(g.app.Stdout, "handle %s\nprovider %s\n", g.out().primary(v.Handle), v.Provider)
+	if v.By != "" {
+		fmt.Fprintln(g.app.Stdout, g.out().caution("written by @"+v.By))
+	}
 	if v.MaxTurns != 0 {
 		fmt.Fprintf(g.app.Stdout, "max_turns %d\n", v.MaxTurns)
 	}
@@ -654,9 +660,11 @@ type agentView struct {
 	Dir      string                  `json:"profile_dir"`
 	Livery   string                  `json:"livery,omitempty"` // <colour>-<brick>
 	Body     map[string]any          `json:"body,omitempty"`
+	// By is the agent that last wrote it with a profile_ Tool (ADR 0048).
+	By string `json:"by,omitempty"`
 }
 
 func agentViewOf(a node.AgentProfile) agentView {
 	return agentView{Handle: a.Handle, Provider: a.Provider, Model: a.Model, MaxTurns: a.MaxTurns, Tools: a.Tools, Skills: a.Skills,
-		MCP: mcpView(a.MCP), Dir: a.Dir, Livery: a.Livery, Body: a.Body}
+		MCP: mcpView(a.MCP), Dir: a.Dir, Livery: a.Livery, Body: a.Body, By: a.By}
 }

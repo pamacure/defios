@@ -82,6 +82,9 @@ type AgentProfile struct {
 	// IncludedIn is every place on this Node that includes its Handle,
 	// sorted by Group then Workspace.
 	IncludedIn []Place
+	// By is the Handle of the agent that last wrote it with a profile_
+	// Tool, "" for a person's (ADR 0048).
+	By string
 }
 
 // Place is Group-level talk or one Conversation of a Group.
@@ -229,20 +232,31 @@ func (h *Host) AddAgentProfile(ctx context.Context, handle string, e ProfileEdit
 	if err := e.apply(&p); err != nil {
 		return AgentProfile{}, err
 	}
-	if _, err := h.checkLivery(handle, e); err != nil {
+	if err := h.addProfile(handle, p, e.Livery); err != nil {
 		return AgentProfile{}, err
+	}
+	return h.AgentProfile(ctx, handle)
+}
+
+// addProfile writes p as handle's new Agent Profile, scaffolds its
+// BRIEF.md unless one is there, and gives it livery, as ProfileEdit.Livery
+// is, nil for a random free one.
+func (h *Host) addProfile(handle string, p config.Profile, livery *string) error {
+	e := ProfileEdit{Livery: livery}
+	if _, err := h.checkLivery(handle, e); err != nil {
+		return err
 	}
 	path := h.p.AgentProfileFile(handle)
 	if _, err := os.Stat(path); err == nil {
-		return AgentProfile{}, fmt.Errorf("%w: %q", ErrProfileExists, handle)
+		return fmt.Errorf("%w: %q", ErrProfileExists, handle)
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return AgentProfile{}, err
+		return err
 	}
 	if err := writeProfile(path, p); err != nil {
-		return AgentProfile{}, err
+		return err
 	}
 	if err := h.scaffoldBrief(handle); err != nil {
-		return AgentProfile{}, err
+		return err
 	}
 	err := h.editLiveries(func(held map[string]string) error {
 		if e.Livery == nil {
@@ -255,13 +269,14 @@ func (h *Host) AddAgentProfile(ctx context.Context, handle string, e ProfileEdit
 	if err != nil {
 		// Taken since checkLivery: undo the add, keeping a BRIEF.md that was there.
 		os.Remove(path)
-		return AgentProfile{}, err
+		return err
 	}
-	return h.AgentProfile(ctx, handle)
+	return nil
 }
 
 // EditAgentProfile changes the fields of handle's Agent Profile e sets. A
-// Handle is never renamed.
+// Handle is never renamed. A change to the profile, not to its Livery
+// alone, clears its by: it is a person's (ADR 0048).
 func (h *Host) EditAgentProfile(ctx context.Context, handle string, e ProfileEdit) (AgentProfile, error) {
 	cur, err := h.readProfile(handle)
 	if err != nil {
@@ -276,6 +291,9 @@ func (h *Host) EditAgentProfile(ctx context.Context, handle string, e ProfileEdi
 		return AgentProfile{}, err
 	}
 	profile := !reflect.DeepEqual(p, cur)
+	if profile {
+		p.By = ""
+	}
 	if !livery && !profile {
 		return AgentProfile{}, fmt.Errorf("%w: %q", ErrProfileUnchanged, handle)
 	}
@@ -337,19 +355,29 @@ func (h *Host) AgentBrief(ctx context.Context, handle string) (string, error) {
 	return string(raw), err
 }
 
-// SetAgentBrief writes brief as handle's BRIEF.md. A summon reads it each
-// time, so it takes effect at the next.
+// SetAgentBrief writes brief as handle's BRIEF.md, and clears its
+// profile's by: a person wrote it (ADR 0048). A summon reads it each time,
+// so it takes effect at the next.
 func (h *Host) SetAgentBrief(ctx context.Context, handle, brief string) error {
-	if _, err := h.readProfile(handle); err != nil {
+	p, err := h.readProfile(handle)
+	if err != nil {
 		return err
 	}
-	return writePrivate(h.p.AgentBriefFile(handle), []byte(brief))
+	if err := writePrivate(h.p.AgentBriefFile(handle), []byte(brief)); err != nil {
+		return err
+	}
+	if p.By == "" {
+		return nil
+	}
+	p.By = ""
+	return writeProfile(h.p.AgentProfileFile(handle), p)
 }
 
 // Grant grants handle a built-in Tool, or a Skill or MCP Server of a
 // Plugin installed or built in as <plugin>/<name>, with secrets for an MCP
 // Server (config.Profile.Grant), and returns what item is and the profile
-// after. Granting what it has changes nothing. A Tool that would leave it
+// after. Granting what it has changes nothing; a change clears its by, as
+// a person's write (ADR 0048). A Tool that would leave it
 // included where its tier may not be is a *MisplacedError naming each
 // such place, and writes nothing (ADR 0046).
 func (h *Host) Grant(ctx context.Context, handle, item string, secrets []string) (GrantKind, AgentProfile, error) {
@@ -376,6 +404,7 @@ func (h *Host) grant(ctx context.Context, handle string, change func(config.Prof
 		return kind, AgentProfile{}, err
 	}
 	if changed {
+		p.By = ""
 		if err := h.checkStaysPlaced(handle, p); err != nil {
 			return kind, AgentProfile{}, err
 		}
@@ -577,7 +606,7 @@ func (h *Host) profileOf(handle string, p config.Profile, in []Place, livery str
 		in = []Place{}
 	}
 	return AgentProfile{Handle: handle, Provider: p.Provider, Model: model, MaxTurns: p.MaxTurns, Tools: append([]string{}, p.Tools...),
-		Skills: skills, MCP: mcp, Body: p.Body, Dir: h.p.AgentProfileDir(handle), Livery: livery, IncludedIn: in}
+		Skills: skills, MCP: mcp, Body: p.Body, Dir: h.p.AgentProfileDir(handle), Livery: livery, IncludedIn: in, By: p.By}
 }
 
 // writeProfile writes p as the Agent Profile config.toml at path, making

@@ -89,9 +89,10 @@ type AgentsView struct {
 }
 
 // ProfileSummary is one Agent Profile in the list, with its Livery, ""
-// for none.
+// for none, and By, the agent that last wrote it, "" for a person
+// (ADR 0048).
 type ProfileSummary struct {
-	Handle, Provider, Model, Livery string
+	Handle, Provider, Model, Livery, By string
 }
 
 // ProfileView is one Agent Profile as its form shows it.
@@ -109,6 +110,9 @@ type ProfileView struct {
 	// MCP is each MCP Server granted with the Secrets it gets.
 	MCP        map[string][]string
 	IncludedIn []PlaceView
+	// By is the agent that last wrote it with a profile_ Tool, "" for a
+	// person: shown as a warning before it is included (ADR 0048).
+	By string
 }
 
 // PlaceView is a place that includes an agent: Where is "Group talk" or
@@ -500,7 +504,7 @@ func (s *Shell) fillAgents(n Node, v *AgentsView, open string) {
 	} else {
 		v.Profiles = make([]ProfileSummary, len(list))
 		for i, p := range list {
-			v.Profiles[i] = ProfileSummary{Handle: p.Handle, Provider: p.Provider, Model: p.Model, Livery: p.Livery}
+			v.Profiles[i] = ProfileSummary{Handle: p.Handle, Provider: p.Provider, Model: p.Model, Livery: p.Livery, By: p.By}
 		}
 	}
 	if open != "" {
@@ -554,7 +558,7 @@ func profileView(p node.AgentProfile) *ProfileView {
 		}
 	}
 	o := &ProfileView{Handle: p.Handle, Provider: p.Provider, Model: p.Model, Body: bodyText(body),
-		Tools: p.Tools, Skills: p.Skills, Livery: p.Livery, MCP: map[string][]string{}, IncludedIn: []PlaceView{}}
+		Tools: p.Tools, Skills: p.Skills, Livery: p.Livery, MCP: map[string][]string{}, IncludedIn: []PlaceView{}, By: p.By}
 	if p.MaxTurns > 0 {
 		o.MaxTurns = strconv.Itoa(p.MaxTurns)
 	}
