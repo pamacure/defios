@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"defios.com/internal/config"
+	"defios.com/internal/secret"
 	"defios.com/internal/serve"
 )
 
@@ -147,4 +149,62 @@ func (b builderProfiles) checked(p config.Profile) (config.Profile, error) {
 		}
 	}
 	return out, nil
+}
+
+// BuilderProviders is group's Providers as a serve's provider_ Tools read
+// them (ADR 0048), in Group-level talk, a key found with passphrase as
+// serving finds it. What it gives back, errors included, holds no api_key
+// reference or Secret value.
+func (h *Host) BuilderProviders(group string, passphrase Passphrase) serve.Providers {
+	return builderProviders{h: h, group: group, passphrase: passphrase}
+}
+
+type builderProviders struct {
+	h          *Host
+	group      string
+	passphrase Passphrase
+}
+
+func (b builderProviders) ProviderList(ctx context.Context) ([]serve.ProviderInfo, error) {
+	list, err := b.h.Providers(ctx, b.group, GroupTalk)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]serve.ProviderInfo, len(list))
+	for i, p := range list {
+		out[i] = serve.ProviderInfo{Alias: p.Alias, Shape: p.Shape, URL: p.URL}
+	}
+	return out, nil
+}
+
+func (b builderProviders) ProviderModels(ctx context.Context, alias string) ([]string, error) {
+	p, err := b.h.Provider(ctx, b.group, GroupTalk, alias)
+	if err != nil {
+		return nil, err
+	}
+	list, err := b.h.ProviderModels(ctx, b.group, GroupTalk, alias, b.passphrase)
+	if err != nil {
+		return nil, keyless(p.APIKey, err)
+	}
+	out := make([]string, len(list))
+	for i, m := range list {
+		out[i] = m.ID
+	}
+	return out, nil
+}
+
+// keyless is err from listing the models of a Provider whose api_key
+// reference is ref, as a model may read it: a key found nowhere said so
+// without naming it, else err's message, ref and the api_key field's name
+// taken out, with no chain to
+// reach what ProviderModels has redacted from it.
+func keyless(ref string, err error) error {
+	if errors.Is(err, secret.ErrUnresolved) || errors.Is(err, ErrNoPassphrase) || errors.Is(err, ErrLocked) {
+		return errors.New("its API key cannot be found: ask a person to set its Secret")
+	}
+	msg := strings.ReplaceAll(err.Error(), "api_key", "API key")
+	if ref != "" {
+		msg = strings.ReplaceAll(msg, ref, "its API key")
+	}
+	return errors.New(msg)
 }

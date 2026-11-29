@@ -121,6 +121,9 @@ const (
 	ToolProfileAdd    = "profile_add"
 	ToolProfileEdit   = "profile_edit"
 	ToolProfileDelete = "profile_delete"
+	// The Provider Tools, read-only (ADR 0048).
+	ToolProviderList   = "provider_list"
+	ToolProviderModels = "provider_models"
 )
 
 // ToolSkillLoad reads a granted Skill (ADR 0030). It is offered whenever a
@@ -131,7 +134,7 @@ const ToolSkillLoad = "skill_load"
 var Tools = []string{ToolTalkWrite, ToolTalkRead, ToolTalkSummon, ToolTalkParties, ToolSignList, ToolSignInspect, ToolSignPropose, ToolSignAccept, ToolSignRefuse, ToolChainFill, ToolKeyAddress,
 	ToolJobList, ToolJobAdd, ToolJobEdit, ToolJobDelete, ToolHookList, ToolHookAdd, ToolHookEdit, ToolHookDelete,
 	ToolScheduleList, ToolScheduleAdd, ToolScheduleEdit, ToolScheduleDelete, ToolJobRuns, ToolKeyList,
-	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete}
+	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete, ToolProviderList, ToolProviderModels}
 
 // ValidateTool refuses a name that is no built-in Tool.
 func ValidateTool(name string) error {

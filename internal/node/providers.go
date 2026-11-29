@@ -138,7 +138,7 @@ type Model struct {
 // key is found as serving finds it, in the environment and then the
 // Vault, opened with this host's passphrase while it is unlocked, else the
 // one passphrase gives: ErrNoPassphrase when neither does. The Group need
-// not be served.
+// not be served. A Provider's refusal that echoes the key has it redacted.
 func (h *Host) ProviderModels(ctx context.Context, group, conv, alias string, passphrase Passphrase) ([]Model, error) {
 	e, err := h.loadConfig(group, conv)
 	if err != nil {
@@ -157,7 +157,7 @@ func (h *Host) ProviderModels(ctx context.Context, group, conv, alias string, pa
 	at := p.Endpoint(alias)
 	list, err := agent.Client{}.Models(ctx, at.Shape(), at.ModelsURL(), key)
 	if err != nil {
-		return nil, err
+		return nil, redacted(err, key)
 	}
 	out := make([]Model, len(list))
 	for i, m := range list {
@@ -312,3 +312,21 @@ func providerOf(alias string, p config.Provider) Provider {
 
 // groupAliasValid: a is a valid alias, as a Provider's must be.
 func groupAliasValid(a string) bool { return group.ValidateAlias(a) == nil }
+
+// redacted is err with each appearance of key in its message replaced,
+// for a Provider may echo the key it was sent; it unwraps to err, to tell
+// apart.
+func redacted(err error, key string) error {
+	if key == "" || !strings.Contains(err.Error(), key) {
+		return err
+	}
+	return &redactedError{msg: strings.ReplaceAll(err.Error(), key, "<redacted>"), err: err}
+}
+
+type redactedError struct {
+	msg string
+	err error
+}
+
+func (e *redactedError) Error() string { return e.msg }
+func (e *redactedError) Unwrap() error { return e.err }

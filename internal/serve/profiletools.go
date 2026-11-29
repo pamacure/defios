@@ -338,10 +338,7 @@ func (s *server) profileSetTool(edit bool, handle string) func(context.Context, 
 			return "", toolError(err)
 		}
 		if !slices.Contains(providers, p.Provider) {
-			if len(providers) == 0 {
-				return "", errors.New("profile: provider: no Provider is in force in this Group's Group-level talk: ask a person to add one")
-			}
-			return "", fmt.Errorf("profile: provider: %q is not in force in this Group's Group-level talk: give one of %s", p.Provider, strings.Join(providers, ", "))
+			return "", fmt.Errorf("profile: provider: %w", notInForce(p.Provider, providers))
 		}
 		p.By = handle
 		if !edit {

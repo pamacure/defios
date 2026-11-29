@@ -679,6 +679,7 @@ func (h *Host) start(passphrase, alias string) (*serving, error) {
 		Getenv:            h.o.Getenv,
 		Secrets:           secrets,
 		Profiles:          h.BuilderProfiles(),
+		Providers:         h.BuilderProviders(alias, func() (string, bool, error) { return passphrase, true, nil }),
 		OnProposal: func(p group.Proposal) {
 			ev := &Proposal{Group: alias, GroupID: p.GroupID.String(), Initiator: p.Initiator.String()}
 			for _, n := range p.Roster.Nodes() {

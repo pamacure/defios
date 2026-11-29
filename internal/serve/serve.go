@@ -131,6 +131,9 @@ type Options struct {
 	// Profiles are this Node's Agent Profiles as the profile_ Tools read
 	// and write them (ADR 0048); nil, and those Tools refuse.
 	Profiles Profiles
+	// Providers are the served Group's Providers as provider_list and
+	// provider_models read them (ADR 0048); nil, and those Tools refuse.
+	Providers Providers
 }
 
 // Run binds the socket and answers the local API at once, then joins the
