@@ -45,9 +45,16 @@ func problemOf(err error) *Problem {
 		inv   *node.InvalidError
 
 		notReached *node.NotReachedError
+		down       *node.NodesUnreachableError
 		taken      *node.LiveryTakenError
 	)
 	switch {
+	case errors.As(err, &down):
+		names := make([]string, len(down.Nodes))
+		for i, n := range down.Nodes {
+			names[i] = n.DisplayName
+		}
+		return withDetail("nodes-unreachable", fmt.Sprintf("Every device in the Group must be online to make a Key, and %s %s not. Try again once they are.", listed(names), isAre(len(names))), err)
 	case errors.As(err, &taken):
 		return &Problem{Code: "livery-taken", Message: fmt.Sprintf("%s is already another party's Livery. Clear it there first, or pick another.", taken.Livery)}
 	case errors.Is(err, node.ErrNoFreeLivery):
@@ -279,4 +286,12 @@ func appProblem(code string, err error) *Problem {
 // page lists from it can't be listed or changed: Edit TOML fixes it.
 func configProblem(group string, err error) *Problem {
 	return withDetail("config-error", fmt.Sprintf("This device's config.toml for %s does not load, so nothing here can be listed or changed until it is fixed with Edit TOML.", group), err)
+}
+
+// isAre is the verb for n subjects.
+func isAre(n int) string {
+	if n == 1 {
+		return "is"
+	}
+	return "are"
 }

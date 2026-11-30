@@ -144,6 +144,7 @@ func servesOther(want, served string) error {
 // wrapServed types the serving process's errors for a front end.
 func wrapServed(err error) error {
 	var unreachable *serve.UnreachableError
+	var down *serve.NodesUnreachableError
 	switch {
 	case err == nil:
 		return nil
@@ -151,6 +152,12 @@ func wrapServed(err error) error {
 		return &notServedError{err}
 	case errors.As(err, &unreachable):
 		return &NotReachedError{NodeIDs: []string{unreachable.Node.String()}, Err: err}
+	case errors.As(err, &down):
+		nodes := make([]RosterNode, len(down.Nodes))
+		for i, n := range down.Nodes {
+			nodes[i] = rosterNode(n)
+		}
+		return &NodesUnreachableError{Nodes: nodes, Err: err}
 	}
 	return err
 }

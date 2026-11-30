@@ -12,10 +12,27 @@ import (
 	"defios.com/internal/signreq"
 )
 
-// Session failures a front end tells apart, besides ErrNotServed and
-// NoReplicaError: session.ErrBadCurve, serve.ErrBadAlias (a Key alias
-// invalid or taken here), session.ErrNotKeygen, session.ErrUnknownSession,
-// session.ErrNotParticipant and raftx.ErrNotInserted.
+// Session failures a front end tells apart, besides ErrNotServed,
+// NoReplicaError and NodesUnreachableError: session.ErrBadCurve,
+// serve.ErrBadAlias (a Key alias invalid or taken here),
+// session.ErrNotKeygen, session.ErrUnknownSession, session.ErrNotParticipant
+// and raftx.ErrNotInserted.
+
+// NodesUnreachableError: StartKeygen started nothing because these Roster
+// Nodes are not reachable now, and a keygen needs every one live. It is
+// worth a retry once they are up.
+type NodesUnreachableError struct {
+	Nodes []RosterNode // Reachable false, in Roster order
+	Err   error
+}
+
+func (e *NodesUnreachableError) Error() string { return e.Err.Error() }
+func (e *NodesUnreachableError) Unwrap() error { return e.Err }
+
+// rosterNode is r as a front end sees it.
+func rosterNode(r serve.RosterReach) RosterNode {
+	return RosterNode{NodeID: r.NodeID.String(), DisplayName: r.DisplayName, Reachable: r.Reachable}
+}
 
 // Session is one Session as the replica holds it: a keygen's, or a Sign
 // Request's signing.

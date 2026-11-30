@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"defios.com/internal/config"
 	"defios.com/internal/key"
@@ -134,8 +135,50 @@ func (s *server) sessionStart(ctx context.Context, curve string, t int, alias, n
 	if err != nil {
 		return session.Summary{}, err
 	}
+	if err := s.everyNodeReached(ctx); err != nil {
+		return session.Summary{}, err
+	}
 	return svc.Start(ctx, curve, t, stored, networkType)
 }
+
+// everyNodeReached refuses a keygen while a Roster Node other than this one
+// is unreachable: it needs all n live, so it could only lapse (ADR 0049).
+// A briefly wrong answer costs a retry.
+func (s *server) everyNodeReached(ctx context.Context) error {
+	rec, ok := s.slot.Current()
+	if !ok {
+		return ErrNoReplica
+	}
+	var down []RosterReach
+	for _, n := range s.rosterReach(ctx, rec.Roster()) {
+		if !n.Reachable {
+			down = append(down, n)
+		}
+	}
+	if len(down) > 0 {
+		return &NodesUnreachableError{Nodes: down}
+	}
+	return nil
+}
+
+// ErrNodesUnreachable: a keygen was not started because a Roster Node is
+// not reachable now.
+var ErrNodesUnreachable = errors.New("serve: roster nodes are not reachable")
+
+// NodesUnreachableError names the Roster Nodes a keygen start found
+// unreachable, in Roster order.
+type NodesUnreachableError struct {
+	Nodes []RosterReach
+}
+
+func (e *NodesUnreachableError) Error() string {
+	names := make([]string, len(e.Nodes))
+	for i, n := range e.Nodes {
+		names[i] = fmt.Sprintf("%s (%s)", n.DisplayName, n.NodeID.String()[:8])
+	}
+	return fmt.Sprintf("a keygen needs every Roster Node live; not reachable: %s; try again once they are up", strings.Join(names, ", "))
+}
+func (e *NodesUnreachableError) Is(target error) bool { return target == ErrNodesUnreachable }
 
 // sessionAccept is this Node's local accept of id, with its own Key alias
 // unless alias is "".

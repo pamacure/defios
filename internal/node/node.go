@@ -782,7 +782,7 @@ func (h *Host) refresh(sv *serving, ctx context.Context) (allReachable bool) {
 	leaderless := sv.leaderless.observe(ns.HasLeader, time.Now())
 	reachable, reach := 0, map[identity.ID]bool{}
 	for _, r := range ns.Roster {
-		st.Roster = append(st.Roster, RosterNode{NodeID: r.NodeID.String(), DisplayName: r.DisplayName, Reachable: r.Reachable})
+		st.Roster = append(st.Roster, rosterNode(r))
 		if r.Reachable {
 			reachable++
 			reach[r.NodeID] = true

@@ -2,6 +2,7 @@ package shell_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -292,6 +293,14 @@ func (n *fakeNode) StartKeygen(_ context.Context, group string, k node.Keygen) (
 	if k.Curve != "ecdsa" && k.Curve != "eddsa" {
 		n.mu.Unlock()
 		return node.Session{}, session.ErrBadCurve
+	}
+	var down []node.RosterNode
+	for _, id := range slices.Sorted(maps.Keys(n.unreached)) {
+		down = append(down, node.RosterNode{NodeID: id, DisplayName: "name-" + id})
+	}
+	if down != nil {
+		n.mu.Unlock()
+		return node.Session{}, &node.NodesUnreachableError{Nodes: down, Err: errors.New("not reachable")}
 	}
 	t := n.tk()
 	s := node.Session{SessionID: fmt.Sprintf("5e55%028d", len(t.keygens)+1), Status: session.Open, Curve: k.Curve, T: uint32(k.T), N: 2, ProposedAlias: k.Alias, ProposedNetworkType: k.NetworkType}

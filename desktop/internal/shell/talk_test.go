@@ -392,6 +392,20 @@ func TestANewTranscriptLeavesALine(t *testing.T) {
 	}
 }
 
+// A Key can't be made while a device of the Group is offline: the refusal
+// names it, and no keygen row appears (ADR 0049).
+func TestANewKeyIsRefusedWhileADeviceIsOffline(t *testing.T) {
+	r := newRig(t, "alpha")
+	s := served(t, r)
+	r.node.mu.Lock()
+	r.node.unreached = map[string]bool{"b0b": true}
+	r.node.mu.Unlock()
+	ts := s.NewKey("ecdsa", 2, "treasury", "")
+	if ts.Problem == nil || ts.Problem.Code != "nodes-unreachable" || !strings.Contains(ts.Problem.Message, "name-b0b") || len(ts.Keygens) != 0 {
+		t.Fatalf("problem %+v, keygens %+v", ts.Problem, ts.Keygens)
+	}
+}
+
 func TestANewKeyIsAProvisionalRowUntilItsKeygenCompletes(t *testing.T) {
 	r := newRig(t, "alpha")
 	s := served(t, r)

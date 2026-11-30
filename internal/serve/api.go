@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -205,6 +206,10 @@ const errorKindHeader = "X-DeFiOS-Error"
 // nodeHeader names the Node an "unreachable" error is about.
 const nodeHeader = "X-DeFiOS-Node"
 
+// nodesHeader names the Roster Nodes a "nodes-unreachable" error is about,
+// in order, as query-escaped node_id=display_name pairs joined by "&".
+const nodesHeader = "X-DeFiOS-Nodes"
+
 // errorKinds pairs each sentinel either HTTP face can report with its wire
 // kind and status. The formation face (:4634) uses the status alone; the
 // local face also sends the kind. First match wins.
@@ -223,6 +228,7 @@ var errorKinds = []struct {
 	{group.ErrBadDecline, "bad-decline", http.StatusBadRequest},
 	{ErrTailnetNotUp, "tailnet-down", http.StatusServiceUnavailable},
 	{ErrUnreachable, "unreachable", http.StatusBadGateway},
+	{ErrNodesUnreachable, "nodes-unreachable", http.StatusConflict},
 	{ErrNoReplica, "no-replica", http.StatusConflict},
 	{ErrNoJob, "no-job", http.StatusNotFound},
 	{ErrNoConversation, "no-conversation", http.StatusUnprocessableEntity},
@@ -276,12 +282,15 @@ func writeError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	var req *requestError
 	var unreachable *UnreachableError
+	var down *NodesUnreachableError
 	switch {
 	case errors.As(err, &req):
 		status = http.StatusBadRequest
 	case errors.As(err, &unreachable):
 		status = http.StatusBadGateway
 		w.Header().Set(nodeHeader, unreachable.Node.String())
+	case errors.As(err, &down):
+		w.Header().Set(nodesHeader, encodeNodes(down.Nodes))
 	}
 	for _, e := range errorKinds {
 		if errors.Is(err, e.err) {
@@ -311,6 +320,9 @@ func localError(path string, resp *http.Response) error {
 	if node, err := identity.ParseID(resp.Header.Get(nodeHeader)); err == nil && kind == "unreachable" {
 		return &UnreachableError{Node: node, msg: fmt.Sprintf("serve: %s: %s", path, msg)}
 	}
+	if nodes, err := decodeNodes(resp.Header.Get(nodesHeader)); err == nil && kind == "nodes-unreachable" {
+		return &NodesUnreachableError{Nodes: nodes}
+	}
 	for _, e := range errorKinds {
 		if e.kind == kind {
 			return &kindError{sentinel: e.err, msg: msg}
@@ -323,6 +335,38 @@ func localError(path string, resp *http.Response) error {
 		msg = resp.Status
 	}
 	return fmt.Errorf("serve: %s: %s", path, msg)
+}
+
+// encodeNodes is nodes as nodesHeader carries them.
+func encodeNodes(nodes []RosterReach) string {
+	pairs := make([]string, len(nodes))
+	for i, n := range nodes {
+		pairs[i] = n.NodeID.String() + "=" + url.QueryEscape(n.DisplayName)
+	}
+	return strings.Join(pairs, "&")
+}
+
+// decodeNodes is encodeNodes' inverse; the Nodes are unreachable.
+func decodeNodes(h string) ([]RosterReach, error) {
+	if h == "" {
+		return nil, errors.New("no nodes")
+	}
+	var out []RosterReach
+	for _, pair := range strings.Split(h, "&") {
+		id, name, ok := strings.Cut(pair, "=")
+		if !ok {
+			return nil, fmt.Errorf("no display name in %q", pair)
+		}
+		nodeID, err := identity.ParseID(id)
+		if err != nil {
+			return nil, err
+		}
+		if name, err = url.QueryUnescape(name); err != nil {
+			return nil, err
+		}
+		out = append(out, RosterReach{NodeID: nodeID, DisplayName: name})
+	}
+	return out, nil
 }
 
 // kindError is a server-side error reconstituted on the client.
