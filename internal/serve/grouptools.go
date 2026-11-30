@@ -155,6 +155,26 @@ func (s *server) keyListTool(_ context.Context, input json.RawMessage) (string, 
 	return toolJSON(v)
 }
 
+// book is the Group's Keys as a transaction names them, sender proposing
+// it: each with its Key alias, Workspace name and the Network type its own
+// Conversation's settings give it (ADR 0053).
+func (s *server) book(sender key.Key) (*signreq.Book, error) {
+	places, err := s.keyPlaces()
+	if err != nil {
+		return nil, err
+	}
+	b := &signreq.Book{Sender: sender}
+	for _, k := range places.keys {
+		conv := key.ConversationID(k.Curve, k.PublicKey)
+		e, err := config.Load(s.opts.Paths, s.opts.Alias, conv[:], places.keys)
+		if err != nil {
+			return nil, err
+		}
+		b.Keys = append(b.Keys, signreq.BookKey{Key: k, Alias: places.aliases[k.Ref()].Alias, Workspace: places.names[conv], NetworkType: e.KeyNetworkType(k.Curve)})
+	}
+	return b, nil
+}
+
 // handlesOf are the Handles e's own [agent] profiles lists, none for unset.
 func handlesOf(e config.Effective) []string {
 	if h := e.Workspace.Agent.Profiles; h != nil {

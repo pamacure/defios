@@ -238,7 +238,7 @@ func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publ
 	var decimals int
 	switch n.Type {
 	case network.Ethereum:
-		v.Unit, v.Coin, decimals = "wei", gasToken(n.ChainID), 18
+		v.Unit, v.Coin, decimals = "wei", signreq.GasToken(n.ChainID), 18
 		err = ethrpc.Use(ctx, urls, n.ChainID, func(e ethrpc.Endpoint) error {
 			b, err := e.Balance(ctx, v.Address)
 			base, v.Endpoint = b, e.String()
@@ -265,33 +265,6 @@ func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publ
 		v.Unit, v.Coin, v.Height, v.Endpoint = "", "", 0, ""
 		return v, fmt.Errorf("network %s: %w", n.Alias, err)
 	}
-	v.Balance, v.Amount = base.String(), wholeUnits(base, decimals)
+	v.Balance, v.Amount = base.String(), signreq.WholeUnits(base, decimals)
 	return v, nil
-}
-
-// otherGasTokens are the gas tokens of well-known EVM chains whose gas
-// token is not ETH, by chain id.
-var otherGasTokens = map[uint64]string{56: "BNB", 100: "xDAI", 137: "POL", 43114: "AVAX"}
-
-// gasToken names the gas token of EVM chain chainID: ETH, the gas token
-// of Ethereum and most chains like it, unless it is a well-known chain
-// whose own is another.
-func gasToken(chainID uint64) string {
-	if t, ok := otherGasTokens[chainID]; ok {
-		return t
-	}
-	return "ETH"
-}
-
-// wholeUnits is base smallest units as whole coins of decimals places, in
-// decimal with no trailing zeros: 1500000000 lamports is "1.5".
-func wholeUnits(base *big.Int, decimals int) string {
-	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(decimals)), nil)
-	whole, frac := new(big.Int).QuoRem(base, scale, new(big.Int))
-	if frac.Sign() == 0 {
-		return whole.String()
-	}
-	digits := frac.String()
-	f := strings.TrimRight(strings.Repeat("0", decimals-len(digits))+digits, "0")
-	return whole.String() + "." + f
 }

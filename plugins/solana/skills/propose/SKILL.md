@@ -21,8 +21,14 @@ the amounts named there.
      sign.
 
    The common ones, the Key's address as `key_address` gives it:
-   - **Send SOL:** System Program `transfer`; the source is the Key, signer
-     and writable, the destination writable.
+   - **Send SOL:** give the instruction as
+     `{"transfer": {"to": "<address>", "amount": "0.5"}}`, the amount in
+     SOL as a string, and the Node writes the System Program transfer from
+     the Key, converting to lamports exactly. To pay one of the Group's
+     Keys, `to` is `{"key": "<Key alias>"}`, its alias (or Workspace name)
+     as `key_list` gives it: the Node fills in its address, so never copy a
+     Key's address. A Solana address has no checksum, so a mistyped one is
+     another valid address.
    - **Send a token:** `transferChecked` of the mint's token program
      (SPL Token, or Token-2022 if the mint is one), with the amount and
      the token's decimals. Accounts: the Key's token account (writable),
@@ -45,7 +51,10 @@ the amounts named there.
    cluster and genesis hash to the Network's, and reads a recent blockhash, which expires in about 60–90 seconds. From
    here, do nothing else until you propose.
 4. **Check what it filled:** the cluster is the one the talk meant and the
-   fee payer is the Key's address. When one is not, say so in the talk in
+   fee payer is the Key's address. Each note's `lines` read a SOL transfer
+   out in SOL, its recipient marked `(Key <name>)` for one of the Group's
+   Keys or `(not a Key of this Group)`: confirm it is the one the talk
+   agreed. When one is not, say so in the talk in
    place of proposing.
 5. **Propose** with `sign_propose` straight away, giving the `draft`
    `network_fill` returned and your own reason: the Draft is proposed exactly

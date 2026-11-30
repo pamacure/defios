@@ -29,7 +29,10 @@ transaction, in order:
    fails here: refuse, saying it could not be decoded.
 4. **Each instruction's accounts.** For each instruction, read its accounts
    by role. Where funds go: a `transfer`'s destination and lamports, in SOL
-   through `solana__tx__units`. Where tokens go: a token transfer's
+   through `solana__tx__units`. The lines also read a SOL transfer out in
+   SOL, and mark each account `(Key <name>)` when it is one of the Group's
+   Keys and `(not a Key of this Group)` when not: a payment the talk agreed
+   to one of the Group's Keys goes to that Key, by name. Where tokens go: a token transfer's
    destination is a token account, not a wallet, so derive the recipient's
    with `solana__tx__associated_token_address` from their wallet and the
    mint, and compare. Read the amount in whole tokens through

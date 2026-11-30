@@ -11,12 +11,15 @@ hand: describe the call, and propose the Draft the Node filled.
 1. **Write each transaction.** It names one of your Node's Networks by
    alias, as `key_address` lists them, and holds an `ethereum` intent with
    these fields and no others:
-   - `to`: the recipient's address as `0x` hex, as the talk gave it. A
-     mixed-case address is checked against its EIP-55 checksum. For a
-     token, `to` is the token contract, and the recipient is an argument
-     of the call.
-   - `value`: the ether sent, in decimal wei, from `ethereum__tx__units`;
-     `"0"` for a token call.
+   - `to`: to pay one of the Group's Keys, `{"key": "<Key alias>"}`, its
+     alias (or Workspace name) as `key_list` gives it: your Node fills in
+     its address, so never copy a Key's address. Otherwise the recipient's
+     address as `0x` hex, as the talk gave it. A mixed-case address is
+     checked against its EIP-55 checksum. For a token, `to` is the token
+     contract, and the recipient is an argument of the call.
+   - `amount`: the ether sent in whole coins as a string, such as `"0.1"`,
+     which the Node converts to wei exactly. Or `value` in its place, in
+     decimal wei: `"0"` for a token call.
    - `call`, for a contract call: the function's signature and its
      arguments, which the Node encodes into the call data:
      ```json
@@ -32,7 +35,10 @@ hand: describe the call, and propose the Draft the Node filled.
    the call that spends it.
 2. **Fill them** with `network_fill`. It returns the completed transactions,
    a note on each, and a `draft` id.
-3. **Check the notes,** as a reviewer will: the chain is the one the talk
+3. **Check the notes,** as a reviewer will: each note's `lines` read the
+   transaction out, with the recipient marked `(Key <name>)` for one of the
+   Group's Keys or `(not a Key of this Group)`, and the value in ether too;
+   confirm both are what the talk agreed. The chain is the one the talk
    meant, the fees are plausible for the chain, and the gas limit is near
    what each call needs (on Ethereum and OP-stack chains, 21000 for a plain
    transfer and under 100000 for a token transfer or approval; Arbitrum's

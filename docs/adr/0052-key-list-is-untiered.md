@@ -31,8 +31,10 @@ it. This amends
   second Tool giving a subset of what `key_list` gives, when `key_list`
   itself grants nothing.
 - **Let `sign_propose` or `network_fill` take a Key alias as a recipient.**
-  Rejected: it ties each Network type's transaction builder to Key lookup,
-  and the agent should see the address it is about to pay.
+  Rejected here, but adopted by
+  [ADR 0053](0053-a-transfer-names-its-recipient-by-key-and-its-amount-in-coins.md):
+  copying an address by hand is the riskier step, and the filled
+  transaction still shows the address, now marked with its Key.
 
 ## Consequences
 

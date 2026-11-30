@@ -191,7 +191,7 @@ func TestBuildResolvesAliasesAndDefaultsDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec.Transactions = fromFile
-	r, err := Build(spec, nets)
+	r, err := Build(spec, nets, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,28 +201,28 @@ func TestBuildResolvesAliasesAndDefaultsDeadline(t *testing.T) {
 	if r.Transactions[0].GetEthereum().GetChainId() != 1 {
 		t.Errorf("tx = %v; the alias must resolve to its chain id", r.Transactions[0])
 	}
-	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "nope"}}}, nets); !errors.Is(err, network.ErrUnknown) {
+	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "nope"}}}, nets, nil); !errors.Is(err, network.ErrUnknown) {
 		t.Errorf("unknown alias: %v", err)
 	}
 	null := TxSpec{Network: "eth", Ethereum: []byte(`null`)}
-	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{null}}, nets); !errors.Is(err, ErrInvalid) {
+	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{null}}, nets, nil); !errors.Is(err, ErrInvalid) {
 		t.Errorf("null intent: %v", err)
 	}
 	two := TxSpec{Network: "eth", Ethereum: []byte(`{}`), Bitcoin: []byte(`{}`)}
-	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{two}}, nets); !errors.Is(err, ErrInvalid) {
+	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{two}}, nets, nil); !errors.Is(err, ErrInvalid) {
 		t.Errorf("two intents: %v", err)
 	}
 	// An intent may name its chain itself, but not one other than its alias's.
 	same := TxSpec{Network: "eth", Ethereum: []byte(`{"chainId":"1"}`)}
-	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{same}}, nets); err != nil {
+	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{same}}, nets, nil); err != nil {
 		t.Errorf("the alias's own chain: %v", err)
 	}
 	other := TxSpec{Network: "eth", Ethereum: []byte(`{"chainId":"10"}`)}
-	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{other}}, nets); !errors.Is(err, ErrInvalid) {
+	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{other}}, nets, nil); !errors.Is(err, ErrInvalid) {
 		t.Errorf("an intent naming another chain than its alias: %v", err)
 	}
 	wrongType := TxSpec{Network: "btc", Ethereum: []byte(`{}`)}
-	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{wrongType}}, nets); !errors.Is(err, ErrInvalid) {
+	if _, err := Build(Spec{Reason: "r", Transactions: []TxSpec{wrongType}}, nets, nil); !errors.Is(err, ErrInvalid) {
 		t.Errorf("an ethereum intent on a bitcoin Network: %v", err)
 	}
 }
@@ -231,12 +231,12 @@ func TestBuildResolvesAliasesAndDefaultsDeadline(t *testing.T) {
 // request, so every Node derives the same Digest from it (ADR 0023).
 func TestBuildIsTheSameUnderAnyAlias(t *testing.T) {
 	intent := []byte(`{"to":"AAAAAAAAAAAAAAAAAAAAAAAAAAA=","value":"1","gasLimit":"21000","maxFeePerGas":"2"}`)
-	mine, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "eth", Ethereum: intent}}}, nets)
+	mine, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "eth", Ethereum: intent}}}, nets, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	theirs, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "mainnet", Ethereum: intent}}},
-		[]network.Network{{Alias: "mainnet", Type: "ethereum", ChainID: 1}})
+		[]network.Network{{Alias: "mainnet", Type: "ethereum", ChainID: 1}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestListAndInspect(t *testing.T) {
 		t.Errorf("list[0] = %+v", list[0])
 	}
 
-	d, err := Inspect([]cosl.Row{open, old}, "b2", now)
+	d, err := Inspect([]cosl.Row{open, old}, "b2", now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,10 +336,10 @@ func TestListAndInspect(t *testing.T) {
 		t.Errorf("btc = %+v", btc)
 	}
 
-	if _, err := Inspect([]cosl.Row{open}, "ff", now); !errors.Is(err, ErrUnknown) {
+	if _, err := Inspect([]cosl.Row{open}, "ff", now, nil); !errors.Is(err, ErrUnknown) {
 		t.Errorf("unknown: %v", err)
 	}
-	if _, err := Inspect([]cosl.Row{open, old}, "", now); !errors.Is(err, ErrUnknown) {
+	if _, err := Inspect([]cosl.Row{open, old}, "", now, nil); !errors.Is(err, ErrUnknown) {
 		t.Errorf("empty: %v", err)
 	}
 }
@@ -353,7 +353,7 @@ func TestInspectGivesEachIntent(t *testing.T) {
 	sol.GetSolana().Instructions[0].Data = []byte{2, 0, 0, 0, 0xe8, 3, 0, 0, 0, 0, 0, 0}
 	sol.GetSolana().Instructions[0].Accounts = []*coslv1.SolanaAccount{{Pubkey: b58, Signer: true, Writable: true}}
 	r := req(ethTx(), btcTx(), sol)
-	d, err := Inspect([]cosl.Row{rowOf(t, 1, 0xa1, now, conv[:], r)}, "a1", now)
+	d, err := Inspect([]cosl.Row{rowOf(t, 1, 0xa1, now, conv[:], r)}, "a1", now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +450,7 @@ func TestBroadcastReceipts(t *testing.T) {
 	if list[0].Broadcasts != 2 {
 		t.Errorf("list broadcasts = %d, want 2", list[0].Broadcasts)
 	}
-	d, err := Inspect(rows, "a1", now)
+	d, err := Inspect(rows, "a1", now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,7 +504,7 @@ func TestPartialBroadcastReceipts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		d, err := Inspect(rows, "a1", now)
+		d, err := Inspect(rows, "a1", now, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -662,7 +662,7 @@ func TestRequestStatus(t *testing.T) {
 			if got := list[0].Status; got != c.want {
 				t.Errorf("List status = %q, want %q", got, c.want)
 			}
-			d, err := Inspect(rows, "a1", c.now)
+			d, err := Inspect(rows, "a1", c.now, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -721,7 +721,7 @@ func TestHistory(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			rows := append(append(c.key, r), c.rows...)
-			d, err := Inspect(rows, "a1", c.now)
+			d, err := Inspect(rows, "a1", c.now, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -769,7 +769,7 @@ func TestListAndInspectNeedOnlyMsgTypes(t *testing.T) {
 	if got := list[0]; got.Status != Broadcast || len(got.Accepted) != 2 || got.Needed != 2 || !got.KeyKnown || got.Broadcasts != 1 {
 		t.Fatalf("summary from MsgTypes rows = %+v", got)
 	}
-	d, err := Inspect(narrow, "a1", within)
+	d, err := Inspect(narrow, "a1", within, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -864,7 +864,7 @@ func TestRefusedStatus(t *testing.T) {
 			if got := list[0].Status; got != c.want {
 				t.Errorf("List status = %q, want %q", got, c.want)
 			}
-			d, err := Inspect(rows, "a1", c.now)
+			d, err := Inspect(rows, "a1", c.now, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -900,7 +900,7 @@ func TestRefusalsAndHandlesInListAndInspect(t *testing.T) {
 		len(s.Accepts) != 3 || s.Accepts[1].Handle != "ops" || len(s.Refusals) != 1 || s.Refusals[0].Handle != "auditor" {
 		t.Fatalf("summary = %+v", s)
 	}
-	d, err := Inspect(rows, "a1", within)
+	d, err := Inspect(rows, "a1", within, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -915,7 +915,7 @@ func TestRefusalsAndHandlesInListAndInspect(t *testing.T) {
 	}
 
 	old := rowOf(t, 20, 0xb2, start, conv[:], req(ethTx())) // no handle field on the wire
-	d, err = Inspect([]cosl.Row{old}, "b2", within)
+	d, err = Inspect([]cosl.Row{old}, "b2", within, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -941,7 +941,7 @@ func TestMalformedHandleRequestIsIgnored(t *testing.T) {
 	if len(list) != 1 || list[0].MsgID[:2] != "a2" {
 		t.Fatalf("list = %+v", list)
 	}
-	if d, err := Inspect(rows, "a", now); err != nil || d.MsgID[:2] != "a2" {
+	if d, err := Inspect(rows, "a", now, nil); err != nil || d.MsgID[:2] != "a2" {
 		t.Errorf("inspect by a prefix both share = %+v, %v; want the well-formed one", d.MsgID, err)
 	}
 	if _, err := Lookup(rows, bad.MsgID); !errors.Is(err, ErrUnknown) {

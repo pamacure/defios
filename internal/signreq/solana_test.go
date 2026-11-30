@@ -142,7 +142,7 @@ func TestBuildGivesASolanaRequestTheDefaultDeadline(t *testing.T) {
 		"ethereum":        {spec(0, "eth"), DefaultDeadlineSeconds},
 		"explicit solana": {spec(200, "sol"), 200},
 	} {
-		r, err := Build(c.spec, nets)
+		r, err := Build(c.spec, nets, nil)
 		if err != nil || r.DeadlineSeconds != c.want {
 			t.Errorf("%s: deadline %d, err %v; want %d", name, r.GetDeadlineSeconds(), err, c.want)
 		}

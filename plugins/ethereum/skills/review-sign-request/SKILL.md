@@ -15,8 +15,10 @@ transaction, in order:
    137 Polygon. Every EVM chain shares addresses, so the same transaction
    pays out on whichever chain it names. A transaction that names no valid
    chain fails here.
-2. **Recipient and value.** Read `to` with `ethereum__tx__address` and
-   `value` in ether with `ethereum__tx__units`. A plain transfer pays the
+2. **Recipient and value.** The lines mark `to` as `(Key <name>)` when it
+   is one of the Group's Keys and `(not a Key of this Group)` when not, and
+   give `value` in ether too. A payment the talk agreed to one of the
+   Group's Keys goes to that Key, by name. A plain transfer pays the
    recipient and amount the talk named. A contract call goes to the
    contract the talk named, carrying the ether the call is meant to carry:
    none, for a token call.

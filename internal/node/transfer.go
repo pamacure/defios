@@ -3,7 +3,6 @@ package node
 import (
 	"context"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"math/big"
@@ -12,6 +11,7 @@ import (
 	"defios.com/internal/base58"
 	"defios.com/internal/evmabi"
 	"defios.com/internal/network"
+	"defios.com/internal/signreq"
 )
 
 // Transfer is a payment to propose, as a person states it: on Network, one
@@ -26,10 +26,6 @@ type Transfer struct {
 	Call                      string
 	Args                      []string
 }
-
-// systemProgram is Solana's System Program; its instruction 2 is a
-// transfer of lamports.
-const systemProgram = "11111111111111111111111111111111"
 
 // TransferTx is the transaction that pays tr from the Key keyQuery names in
 // groupAlias, in the form ProposeSignRequest and FillTransactions take:
@@ -102,16 +98,7 @@ func transferTx(typ string, pub []byte, tr Transfer) (TxSpec, error) {
 		if !amount.IsUint64() {
 			return tx, invalidf("the amount is too large")
 		}
-		data := binary.LittleEndian.AppendUint32(nil, 2)
-		data = binary.LittleEndian.AppendUint64(data, amount.Uint64())
-		intent = map[string]any{"instructions": []any{map[string]any{
-			"programId": systemProgram,
-			"accounts": []any{
-				map[string]any{"pubkey": base58.Encode(pub), "signer": true, "writable": true},
-				map[string]any{"pubkey": base58.Encode(to), "writable": true},
-			},
-			"data": base64.StdEncoding.EncodeToString(data),
-		}}}
+		intent = map[string]any{"instructions": []any{signreq.SystemTransfer(base58.Encode(pub), base58.Encode(to), amount.Uint64())}}
 	default:
 		return tx, invalidf("a %s payment needs its inputs chosen: write its intent out", typ)
 	}

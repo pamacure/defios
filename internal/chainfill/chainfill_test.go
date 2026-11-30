@@ -127,7 +127,7 @@ func methods(calls []call) []string {
 func TestEthereumFillsEveryAbsentField(t *testing.T) {
 	url, calls := ethNode(t)
 	in := txs(t, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","value":"1000","data":"3q2+7w=="}}]`)
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url))
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestEthereumFillsEveryAbsentField(t *testing.T) {
 func TestEthereumKeepsPresentFields(t *testing.T) {
 	url, calls := ethNode(t)
 	in := txs(t, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","nonce":0,"gas_limit":"50000","maxPriorityFeePerGas":"2","maxFeePerGas":"9","chainId":"1"}}]`)
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url))
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestEthereumKeepsPresentFields(t *testing.T) {
 func TestEthereumFeeCapUsesTheGivenTip(t *testing.T) {
 	url, calls := ethNode(t)
 	in := txs(t, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","nonce":"1","gasLimit":"21000","maxPriorityFeePerGas":"7"}}]`)
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url))
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestEthereumNoncesRiseInInputOrder(t *testing.T) {
 			return []string{other}, nil
 		}
 		return []string{eth}, nil
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ func TestEthereumNoncesStartAtPending(t *testing.T) {
 	url, _ := ethNode(t)
 	full := `"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","gasLimit":"21000","maxFeePerGas":"9","maxPriorityFeePerGas":"1"`
 	in := txs(t, `[{"network":"eth","ethereum":{`+full+`,"nonce":"0"}},{"network":"eth","ethereum":{`+full+`}}]`)
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url))
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestEthereumNoncesStartAtPending(t *testing.T) {
 func TestEthereumRefusesGivenNoncesOutOfOrder(t *testing.T) {
 	full := `"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","gasLimit":"21000","maxFeePerGas":"9","maxPriorityFeePerGas":"1"`
 	in := txs(t, `[{"network":"eth","ethereum":{`+full+`,"nonce":"9"}},{"network":"base","ethereum":{`+full+`,"nonce":"1"}},{"network":"eth","ethereum":{`+full+`,"nonce":"9"}}]`)
-	_, err := chainfill.Fill(context.Background(), ethKey, nets, in, at())
+	_, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(), nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "transaction 2 (ethereum chain 1): ") || !strings.Contains(err.Error(), "transaction 0") {
 		t.Fatalf("err = %v", err)
 	}
@@ -283,14 +283,14 @@ func TestEthereumRefusesGivenNoncesOutOfOrder(t *testing.T) {
 func TestEthereumRefusesANonceThatDoesNotFit(t *testing.T) {
 	url, _ := ethNode(t)
 	full := `"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","gasLimit":"21000","maxFeePerGas":"9","maxPriorityFeePerGas":"1"`
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{`+full+`}},{"network":"eth","ethereum":{`+full+`,"nonce":"6"}}]`), at(url))
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{`+full+`}},{"network":"eth","ethereum":{`+full+`,"nonce":"6"}}]`), at(url), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := intent(t, res.Transactions[0].Ethereum)["nonce"]; got != "5" {
 		t.Errorf("nonce %v, want 5", got)
 	}
-	_, err = chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{`+full+`}},{"network":"eth","ethereum":{`+full+`,"nonce":"5"}}]`), at(url))
+	_, err = chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{`+full+`}},{"network":"eth","ethereum":{`+full+`,"nonce":"5"}}]`), at(url), nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "transaction 0 (ethereum chain 1): ") || !strings.Contains(err.Error(), "transaction 1") {
 		t.Fatalf("err = %v", err)
 	}
@@ -308,7 +308,7 @@ func TestEthereumEstimateFailureNamesTheTransaction(t *testing.T) {
 	})
 	full := `"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","maxFeePerGas":"9","maxPriorityFeePerGas":"1"`
 	in := txs(t, `[{"network":"eth","ethereum":{`+full+`,"nonce":"1","gasLimit":"21000"}},{"network":"eth","ethereum":{`+full+`,"nonce":"2"}}]`)
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url))
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), nil)
 	if err == nil || !strings.Contains(err.Error(), "transaction 1 (ethereum chain 1)") || !strings.Contains(err.Error(), "execution reverted") {
 		t.Fatalf("err = %v", err)
 	}
@@ -322,7 +322,7 @@ func TestEthereumEstimateFailureNamesTheTransaction(t *testing.T) {
 func TestEthereumFillsANull(t *testing.T) {
 	url, _ := ethNode(t)
 	in := txs(t, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","nonce":null,"gas_limit":null,"maxFeePerGas":"9","maxPriorityFeePerGas":"1"}}]`)
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url))
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestEthereumRevertDoesNotFailOver(t *testing.T) {
 	next, calls := ethNode(t)
 	full := `"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","maxFeePerGas":"9","maxPriorityFeePerGas":"1"`
 	in := txs(t, `[{"network":"eth","ethereum":{`+full+`,"nonce":"1","gasLimit":"21000"}},{"network":"eth","ethereum":{`+full+`,"nonce":"2"}}]`)
-	_, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(reverts, next))
+	_, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(reverts, next), nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "transaction 1 (ethereum chain 1): ") || !strings.Contains(err.Error(), "execution reverted") {
 		t.Fatalf("err = %v", err)
 	}
@@ -357,7 +357,7 @@ func TestEthereumRevertDoesNotFailOver(t *testing.T) {
 }
 
 func TestEthereumRefusesContractCreation(t *testing.T) {
-	_, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{"data":"AA=="}}]`), at())
+	_, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{"data":"AA=="}}]`), at(), nil)
 	if err == nil || !strings.Contains(err.Error(), "transaction 0 (ethereum chain 1)") || !strings.Contains(err.Error(), "to") {
 		t.Fatalf("err = %v", err)
 	}
@@ -372,14 +372,14 @@ func TestEthereumSkipsAnotherChainsEndpoint(t *testing.T) {
 		return nil, "unexpected " + m
 	})
 	right, _ := ethNode(t)
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ="}}]`), at(wrong, right))
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ="}}]`), at(wrong, right), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.Notes[0].Endpoint != right {
 		t.Errorf("endpoint %s, want %s", res.Notes[0].Endpoint, right)
 	}
-	_, err = chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ="}}]`), at(wrong))
+	_, err = chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ="}}]`), at(wrong), nil)
 	if err == nil || !strings.Contains(err.Error(), "transaction 0 (ethereum chain 1)") || !strings.Contains(err.Error(), "not ethereum chain 1") {
 		t.Fatalf("err = %v", err)
 	}
@@ -396,7 +396,7 @@ func TestSolanaFillsFeePayerBlockhashAndCluster(t *testing.T) {
 		return nil, "unexpected " + m
 	})
 	in := txs(t, `[{"network":"sol","solana":{"instructions":[{"programId":"11111111111111111111111111111111","data":"AA=="}]}}]`)
-	res, err := chainfill.Fill(context.Background(), solKey, nets, in, at(url))
+	res, err := chainfill.Fill(context.Background(), solKey, nets, in, at(url), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +417,7 @@ func TestSolanaFillsFeePayerBlockhashAndCluster(t *testing.T) {
 		}
 	}
 	// The Filled transactions are what sign propose takes.
-	req, err := signreq.Build(signreq.Spec{Reason: "r", Transactions: res.Transactions}, nets)
+	req, err := signreq.Build(signreq.Spec{Reason: "r", Transactions: res.Transactions}, nets, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,14 +434,14 @@ func TestSolanaEnforcesTheGenesisHash(t *testing.T) {
 		return nil, "unexpected " + m
 	})
 	in := txs(t, `[{"network":"sol","solana":{"instructions":[]}}]`)
-	_, err := chainfill.Fill(context.Background(), solKey, nets, in, at(url))
+	_, err := chainfill.Fill(context.Background(), solKey, nets, in, at(url), nil)
 	if err == nil || !strings.Contains(err.Error(), "transaction 0 (solana") || !strings.Contains(err.Error(), "genesis hash") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestBitcoinIsRefused(t *testing.T) {
-	_, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"btc","bitcoin":{}}]`), at())
+	_, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"btc","bitcoin":{}}]`), at(), nil)
 	if err == nil || !strings.Contains(err.Error(), "transaction 0 (bitcoin mainnet)") || !strings.Contains(err.Error(), "indexer") || !strings.Contains(err.Error(), "Plugin") {
 		t.Fatalf("err = %v", err)
 	}
@@ -468,7 +468,7 @@ func TestRefusesWhatSignProposeWould(t *testing.T) {
 		"call and data": {ethKey, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","data":"","call":{"signature":"f()","args":[]}}}]`, signreq.ErrInvalid},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := chainfill.Fill(context.Background(), tc.k, nets, txs(t, tc.in), at())
+			_, err := chainfill.Fill(context.Background(), tc.k, nets, txs(t, tc.in), at(), nil)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
@@ -482,7 +482,7 @@ func TestEthereumFillsACallAndNotesItDecoded(t *testing.T) {
 	url, calls := ethNode(t)
 	in := txs(t, `[{"network":"eth","ethereum":{"to":"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48","value":"0",`+
 		`"call":{"signature":"transfer(address to, uint256 amount)","args":["0x60d8c2d6a6b6d7e36d1b2f1e3b11a02f3b1309e5","100000"]}}}]`)
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url))
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +503,7 @@ func TestEthereumFillsACallAndNotesItDecoded(t *testing.T) {
 		}
 	}
 	// A transaction that gave data has no call to show.
-	res, err = chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","data":"0x`+data+`"}}]`), at(url))
+	res, err = chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"eth","ethereum":{"to":"AQIDBAUGBwgJCgsMDQ4PEBESExQ=","data":"0x`+data+`"}}]`), at(url), nil)
 	if err != nil || res.Notes[0].Call != "" {
 		t.Errorf("data note %+v, err %v", res.Notes[0], err)
 	}

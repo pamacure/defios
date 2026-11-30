@@ -61,7 +61,11 @@ func (s *server) signPropose(ctx context.Context, req signProposeRequest, handle
 	if err != nil {
 		return SendView{}, err
 	}
-	payload, err := signreq.Build(req.Spec, nets)
+	book, err := s.book(k)
+	if err != nil {
+		return SendView{}, err
+	}
+	payload, err := signreq.Build(req.Spec, nets, book)
 	if err != nil {
 		return SendView{}, err
 	}
@@ -441,7 +445,13 @@ func (s *server) signInspect(msgID string, conv []byte) (signreq.Detail, error) 
 			return r.MsgType == cosl.TypeSignRequest && !bytes.Equal(r.ConversationID, conv)
 		})
 	}
-	d, err := signreq.Inspect(rows, msgID, time.Now())
+	// A Key whose config cannot be read leaves the addresses unmarked
+	// rather than the request unreadable.
+	book, err := s.book(key.Key{})
+	if err != nil {
+		book = nil
+	}
+	d, err := signreq.Inspect(rows, msgID, time.Now(), book)
 	if err != nil {
 		return signreq.Detail{}, err
 	}

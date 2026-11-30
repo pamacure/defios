@@ -57,6 +57,10 @@ type Note struct {
 	// by the signature it gave: what will be signed. Empty for an intent
 	// that gave data and no call (ADR 0043).
 	Call string `json:"call,omitempty"`
+	// Lines are the completed transaction read out as sign inspect reads
+	// it: each address it pays marked as one of the Group's Keys or not,
+	// and each amount of its coin in whole coins too (ADR 0053).
+	Lines []string `json:"lines"`
 }
 
 // tx is one input transaction, parsed.
@@ -110,17 +114,18 @@ func snakeCase(s string) string {
 }
 
 // Fill completes txs for Key k from Networks nets, reaching each Network
-// through endpoints. Each transaction's network alias picks the Network and
+// through endpoints; book resolves what they name by Key and marks the
+// addresses they pay (signreq.Normalize, signreq.Describe). Each transaction's network alias picks the Network and
 // its type the rules; the sender is k's address on that chain. Several
 // Ethereum transactions for one chain get nonces rising in input order, the
 // order they execute in (sequence).
 // An error names the transaction and its chain, and nothing is returned
 // with it.
-func Fill(ctx context.Context, k key.Key, nets []network.Network, txs []signreq.TxSpec, endpoints Endpoints) (Result, error) {
+func Fill(ctx context.Context, k key.Key, nets []network.Network, txs []signreq.TxSpec, endpoints Endpoints, book *signreq.Book) (Result, error) {
 	if len(txs) == 0 {
 		return Result{}, fmt.Errorf("%w: at least one transaction is required", signreq.ErrInvalid)
 	}
-	txs, calls, err := signreq.Normalize(txs)
+	txs, calls, err := signreq.Normalize(txs, book)
 	if err != nil {
 		return Result{}, err
 	}
@@ -167,12 +172,23 @@ func Fill(ctx context.Context, k key.Key, nets []network.Network, txs []signreq.
 			return Result{}, err
 		}
 		spec := signreq.TxSpec{Network: txs[i].Network}
+		signed := &coslv1.SignTransaction{}
 		switch t.net.Type {
 		case network.Ethereum:
 			spec.Ethereum = raw
+			in := &coslv1.EthereumIntent{}
+			err = protojson.Unmarshal(raw, in)
+			signed.Intent = &coslv1.SignTransaction_Ethereum{Ethereum: in}
 		case network.Solana:
 			spec.Solana = raw
+			in := &coslv1.SolanaIntent{}
+			err = protojson.Unmarshal(raw, in)
+			signed.Intent = &coslv1.SignTransaction_Solana{Solana: in}
 		}
+		if err != nil {
+			return Result{}, t.wrap(fmt.Errorf("%w: %v", signreq.ErrInvalid, err))
+		}
+		t.note.Lines = signreq.Describe(signed, book)
 		if t.note.Filled == nil {
 			t.note.Filled = []string{}
 		}

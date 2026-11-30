@@ -10,23 +10,29 @@ import (
 	"strings"
 
 	"defios.com/internal/evmabi"
+	"defios.com/internal/network"
 )
 
 // Normalize turns transactions in their input form into the form protojson
 // reads (ADR 0043), for every path that takes them: sign propose and
 // sign fill, as a person or an agent. An Ethereum intent may describe a
 // contract call as call, which the Node encodes into data, and may give
-// its bytes fields as 0x hex. calls are each transaction's call, parsed,
-// nil where it gave none. Other intents are passed through as they are.
-func Normalize(txs []TxSpec) (out []TxSpec, calls []*evmabi.Func, err error) {
+// its bytes fields as 0x hex. It may name its recipient by Key and give
+// its amount in whole coins, and a Solana intent may give a transfer
+// instruction, which book resolves (ADR 0053). calls are each
+// transaction's call, parsed, nil where it gave none. Bitcoin intents are
+// passed through as they are.
+func Normalize(txs []TxSpec, book *Book) (out []TxSpec, calls []*evmabi.Func, err error) {
 	out = make([]TxSpec, len(txs))
 	calls = make([]*evmabi.Func, len(txs))
 	for i, t := range txs {
 		out[i] = t
-		if len(t.Ethereum) == 0 {
-			continue
+		if len(t.Ethereum) > 0 {
+			out[i].Ethereum, calls[i], err = NormalizeEthereum(t.Ethereum, book)
 		}
-		out[i].Ethereum, calls[i], err = NormalizeEthereum(t.Ethereum)
+		if len(t.Solana) > 0 {
+			out[i].Solana, err = normalizeSolana(t.Solana, book)
+		}
 		if err != nil {
 			return nil, nil, invalidf("transaction %d: %v", i, err)
 		}
@@ -34,16 +40,88 @@ func Normalize(txs []TxSpec) (out []TxSpec, calls []*evmabi.Func, err error) {
 	return out, calls, nil
 }
 
+// normalizeSolana is one Solana intent's JSON with each instruction given
+// as {"transfer": {...}} expanded into its System Program transfer from
+// book's Sender. JSON that is not an object with an instructions array is
+// returned as it is, for protojson to refuse.
+func normalizeSolana(raw json.RawMessage, book *Book) (json.RawMessage, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		return raw, nil
+	}
+	var ixs []json.RawMessage
+	if json.Unmarshal(fields["instructions"], &ixs) != nil {
+		return raw, nil
+	}
+	changed := false
+	for i, ix := range ixs {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(ix, &m) != nil {
+			continue
+		}
+		t, ok := m["transfer"]
+		if !ok {
+			continue
+		}
+		if len(m) != 1 {
+			return nil, fmt.Errorf("instruction %d: give transfer alone, or programId, accounts and data", i)
+		}
+		expanded, err := book.solanaTransfer(t)
+		if err != nil {
+			return nil, fmt.Errorf("instruction %d: transfer: %v", i, err)
+		}
+		ixs[i], _ = json.Marshal(expanded)
+		changed = true
+	}
+	if !changed {
+		return raw, nil
+	}
+	fields["instructions"], _ = json.Marshal(ixs)
+	return json.Marshal(fields)
+}
+
+// strictJSON decodes raw into v, refusing a field v does not have.
+func strictJSON(raw json.RawMessage, v any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	return d.Decode(v)
+}
+
 // ethereumBytes are an Ethereum intent's bytes fields, which may be 0x hex.
 var ethereumBytes = []string{"to", "data"}
 
 // NormalizeEthereum is one Ethereum intent's JSON normalized, as Normalize
-// does, and the function its call names, nil if it gave no call. JSON that
-// is not an object is returned as it is, for protojson to refuse.
-func NormalizeEthereum(raw json.RawMessage) (json.RawMessage, *evmabi.Func, error) {
+// does, and the function its call names, nil if it gave no call. to may be
+// {"key": "<Key alias or Workspace name>"}, which book resolves to that
+// Key's address, and amount, a decimal string of whole coins, may stand in
+// for value in wei. JSON that is not an object is returned as it is, for
+// protojson to refuse.
+func NormalizeEthereum(raw json.RawMessage, book *Book) (json.RawMessage, *evmabi.Func, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
 		return raw, nil, nil
+	}
+	if v, ok := fields["to"]; ok && bytes.HasPrefix(bytes.TrimSpace(v), []byte("{")) {
+		addr, err := book.recipientField(v, network.Ethereum)
+		if err != nil {
+			return nil, nil, fmt.Errorf("to: %v", err)
+		}
+		fields["to"], _ = json.Marshal(addr)
+	}
+	if v, ok := fields["amount"]; ok {
+		if _, ok := fields["value"]; ok {
+			return nil, nil, errors.New("give amount (in whole coins) or value (in wei), not both")
+		}
+		var s string
+		if json.Unmarshal(v, &s) != nil {
+			return nil, nil, errors.New(`amount must be a string of whole coins, such as "0.1", so it is not rounded`)
+		}
+		wei, err := BaseUnits(s, EthereumDecimals)
+		if err != nil {
+			return nil, nil, err
+		}
+		delete(fields, "amount")
+		fields["value"], _ = json.Marshal(wei.String())
 	}
 	for _, name := range ethereumBytes {
 		v, ok := fields[name]

@@ -151,7 +151,7 @@ func (in decodeIn) call() (data []byte, value string, to []byte, err error) {
 	if err != nil {
 		return nil, "", nil, err
 	}
-	if raw, _, err = signreq.NormalizeEthereum(raw); err != nil {
+	if raw, _, err = signreq.NormalizeEthereum(raw, nil); err != nil {
 		return nil, "", nil, err
 	}
 	var intent coslv1.EthereumIntent

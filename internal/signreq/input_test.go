@@ -19,7 +19,7 @@ const (
 
 func buildEth(t *testing.T, intent string) ([]byte, error) {
 	t.Helper()
-	r, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "eth", Ethereum: json.RawMessage(intent)}}}, nets)
+	r, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "eth", Ethereum: json.RawMessage(intent)}}}, nets, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -65,12 +65,12 @@ func TestAnIntentTheNodeCannotTrustIsRefused(t *testing.T) {
 // 0x hex is read as hex, so it gives the same intent as its base64; a
 // single-case address carries no checksum to check.
 func TestHexBytesReadAsTheirBase64(t *testing.T) {
-	asB64, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "eth", Ethereum: json.RawMessage(`{"to":"oLhpkcYhizbB0Z1KLp6wzjYG60g=","data":"qQWcuw=="}`)}}}, nets)
+	asB64, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "eth", Ethereum: json.RawMessage(`{"to":"oLhpkcYhizbB0Z1KLp6wzjYG60g=","data":"qQWcuw=="}`)}}}, nets, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, to := range []string{usdc, strings.ToLower(usdc), "0x" + strings.ToUpper(usdc[2:]), "0X" + strings.ToLower(usdc[2:])} {
-		asHex, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "eth", Ethereum: json.RawMessage(`{"to":"` + to + `","data":"0xa9059cbb"}`)}}}, nets)
+		asHex, err := Build(Spec{Reason: "r", Transactions: []TxSpec{{Network: "eth", Ethereum: json.RawMessage(`{"to":"` + to + `","data":"0xa9059cbb"}`)}}}, nets, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", to, err)
 		}

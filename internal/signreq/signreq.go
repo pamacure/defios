@@ -24,6 +24,7 @@ import (
 
 	"defios.com/internal/base58"
 	"defios.com/internal/cosl"
+	"defios.com/internal/evmabi"
 	"defios.com/internal/identity"
 	"defios.com/internal/key"
 	"defios.com/internal/mention"
@@ -89,15 +90,16 @@ type Spec struct {
 type rawJSON = json.RawMessage
 
 // Build resolves a Spec's Network aliases against this Node's Networks into
-// a SignRequest whose intents name their chains, defaulting the deadline.
+// a SignRequest whose intents name their chains, defaulting the deadline;
+// book resolves what its input names by Key (Normalize).
 // An intent may name its chain itself, but only its alias's. It does not
 // otherwise validate the request.
-func Build(spec Spec, nets []network.Network) (*coslv1.SignRequest, error) {
+func Build(spec Spec, nets []network.Network, book *Book) (*coslv1.SignRequest, error) {
 	out := &coslv1.SignRequest{Reason: spec.Reason, DeadlineSeconds: spec.DeadlineSeconds, Depth: spec.Depth}
 	if out.DeadlineSeconds == 0 {
 		out.DeadlineSeconds = DefaultDeadlineSeconds
 	}
-	txs, _, err := Normalize(spec.Transactions)
+	txs, _, err := Normalize(spec.Transactions, book)
 	if err != nil {
 		return nil, err
 	}
@@ -753,8 +755,9 @@ func List(rows []cosl.Row, now time.Time) ([]Summary, error) {
 }
 
 // Inspect decodes the one Sign Request whose msg id starts with query. Each
-// transaction shows the chain it names, as every Node sees it.
-func Inspect(rows []cosl.Row, query string, now time.Time) (Detail, error) {
+// transaction shows the chain it names, as every Node sees it, and each
+// address it pays marked by book (Describe).
+func Inspect(rows []cosl.Row, query string, now time.Time, book *Book) (Detail, error) {
 	m, err := match(rows, query)
 	if err != nil {
 		return Detail{}, err
@@ -785,16 +788,15 @@ func Inspect(rows []cosl.Row, query string, now time.Time) (Detail, error) {
 			continue
 		}
 		td.Intent = intentJSON(tx)
+		td.Lines = Describe(tx, book)
 		switch in := tx.Intent.(type) {
 		case *coslv1.SignTransaction_Ethereum:
-			td.Lines = describeEthereum(in.Ethereum)
 			if _, dg, err := EthereumDigest(in.Ethereum.ChainId, in.Ethereum); err != nil {
 				td.Lines = append(td.Lines, "digest unavailable: "+err.Error())
 			} else {
 				td.Digests = []string{hex.EncodeToString(dg[:])}
 			}
 		case *coslv1.SignTransaction_Bitcoin:
-			td.Lines = describeBitcoin(in.Bitcoin)
 			if dgs, err := BitcoinDigests(in.Bitcoin.Network, in.Bitcoin); err != nil {
 				td.Lines = append(td.Lines, "digest unavailable: "+err.Error())
 			} else {
@@ -803,7 +805,6 @@ func Inspect(rows []cosl.Row, query string, now time.Time) (Detail, error) {
 				}
 			}
 		case *coslv1.SignTransaction_Solana:
-			td.Lines = describeSolana(in.Solana)
 			if msg, err := SolanaMessage(in.Solana); err != nil {
 				td.Lines = append(td.Lines, "digest unavailable: "+err.Error())
 			} else {
@@ -1006,15 +1007,48 @@ func intentJSON(tx *coslv1.SignTransaction) json.RawMessage {
 	return raw
 }
 
-func describeEthereum(in *coslv1.EthereumIntent) []string {
+// Describe is tx read out in lines, as Inspect and network_fill give it.
+// Each address it pays is marked by book: " (Key <name>)" for one of the
+// Group's Keys, " (not a Key of this Group)" for any other (ADR 0053).
+// Each amount of the chain's own coin is also given in whole coins.
+func Describe(tx *coslv1.SignTransaction, book *Book) []string {
+	c := ChainOf(tx)
+	switch in := tx.Intent.(type) {
+	case *coslv1.SignTransaction_Ethereum:
+		return describeEthereum(in.Ethereum, c, book)
+	case *coslv1.SignTransaction_Bitcoin:
+		return describeBitcoin(in.Bitcoin, c, book)
+	case *coslv1.SignTransaction_Solana:
+		return describeSolana(in.Solana, c, book)
+	}
+	return nil
+}
+
+// coins is base, a decimal string of smallest units, with its amount in
+// whole coins: "1500000000 lamports (1.5 SOL)". A base that is not a whole
+// number is given as it is.
+func coins(base, unit string, decimals int, coin string) string {
+	v, ok := new(big.Int).SetString(base, 10)
+	if !ok || v.Sign() < 0 {
+		return base + " " + unit
+	}
+	return fmt.Sprintf("%s %s (%s %s)", base, unit, WholeUnits(v, decimals), coin)
+}
+
+func describeEthereum(in *coslv1.EthereumIntent, c network.Chain, book *Book) []string {
 	value := in.Value
 	if value == "" {
 		value = "0"
 	}
+	to := fmt.Sprintf("0x%x", in.To)
+	if len(in.To) == 20 {
+		to = evmabi.Checksum(in.To)
+		to += book.label(c, to)
+	}
 	lines := []string{
 		fmt.Sprintf("chain_id %d", in.ChainId),
-		fmt.Sprintf("to 0x%x", in.To),
-		fmt.Sprintf("value %s wei", value),
+		"to " + to,
+		"value " + coins(value, "wei", EthereumDecimals, GasToken(in.ChainId)),
 		fmt.Sprintf("nonce %d", in.Nonce),
 		fmt.Sprintf("gas_limit %d", in.GasLimit),
 		fmt.Sprintf("max_fee_per_gas %s", in.MaxFeePerGas),
@@ -1033,7 +1067,7 @@ func orZero(s string) string {
 	return s
 }
 
-func describeBitcoin(in *coslv1.BitcoinIntent) []string {
+func describeBitcoin(in *coslv1.BitcoinIntent, c network.Chain, book *Book) []string {
 	var lines []string
 	var sum, out uint64
 	for i, x := range in.Inputs {
@@ -1041,7 +1075,7 @@ func describeBitcoin(in *coslv1.BitcoinIntent) []string {
 		sum += x.AmountSats
 	}
 	for i, x := range in.Outputs {
-		lines = append(lines, fmt.Sprintf("output %d %s %d sats", i, x.Address, x.AmountSats))
+		lines = append(lines, fmt.Sprintf("output %d %s%s %s", i, x.Address, book.label(c, x.Address), coins(fmt.Sprint(x.AmountSats), "sats", BitcoinDecimals, "BTC")))
 		out += x.AmountSats
 	}
 	if out <= sum && sum <= maxSats {
@@ -1053,10 +1087,15 @@ func describeBitcoin(in *coslv1.BitcoinIntent) []string {
 	return lines
 }
 
-func describeSolana(in *coslv1.SolanaIntent) []string {
+func describeSolana(in *coslv1.SolanaIntent, c network.Chain, book *Book) []string {
 	lines := []string{"fee_payer " + in.FeePayer, "recent_blockhash " + in.RecentBlockhash}
 	for i, ix := range in.Instructions {
 		lines = append(lines, fmt.Sprintf("instruction %d program %s, %d accounts, %d data bytes", i, ix.ProgramId, len(ix.Accounts), len(ix.Data)))
+		if lamports, ok := systemTransferLamports(ix.ProgramId, ix.Data); ok && len(ix.Accounts) == 2 {
+			to := ix.Accounts[1].Pubkey
+			lines = append(lines, fmt.Sprintf("  transfer %s from %s to %s%s", coins(fmt.Sprint(lamports), "lamports", SolanaDecimals, "SOL"),
+				ix.Accounts[0].Pubkey, to, book.label(c, to)))
+		}
 		for _, a := range ix.Accounts {
 			flags := ""
 			if a.Signer {
@@ -1065,7 +1104,7 @@ func describeSolana(in *coslv1.SolanaIntent) []string {
 			if a.Writable {
 				flags += " writable"
 			}
-			lines = append(lines, "  account "+a.Pubkey+flags)
+			lines = append(lines, "  account "+a.Pubkey+flags+book.label(c, a.Pubkey))
 		}
 	}
 	return lines

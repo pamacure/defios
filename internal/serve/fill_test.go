@@ -335,3 +335,70 @@ func TestAnAgentListsNetworksAndReadsTheKeysBalance(t *testing.T) {
 		}
 	}
 }
+
+// An agent in one Key's Conversation pays another of the Group's Keys
+// with nothing copied: key_list names it, network_fill takes it by its
+// alias and the amount in ETH, and fills in its address and the value in
+// wei. Its lines, and sign inspect's for the proposed request, mark the
+// recipient as that Key and give the value in ETH (ADR 0052, 0053).
+func TestAnAgentPaysAnotherKeyByItsAlias(t *testing.T) {
+	a, b, gid, provider := agentPair(t, "auditor")
+	grantTools(t, a, "auditor", `["talk_write", "key_list", "network_fill", "sign_propose"]`)
+	path := a.paths.GroupConfigFile(group.ImplicitAlias)
+	writeConfig(t, path, readFile(t, path)+"\n[networks.eth]\ntype = \"ethereum\"\nchain_id = 1\nrpc_urls = [\""+fakeEth(t)+"\"]\n")
+	from := mintPublicKey(t, a, b, gid, generator)
+	waitWorkspace(t, a, from)
+	includeIn(t, a, from, "auditor")
+	to := mintPublicKey(t, a, b, gid, twoG)
+	waitWorkspace(t, a, to)
+	if err := config.WriteKeyAlias(a.paths.ConversationConfigFile(group.ImplicitAlias, to), "treasury"); err != nil {
+		t.Fatal(err)
+	}
+	const treasury = "0x2B5AD5c4795c026514f8317c7a215E218DcCD6cF" // 2G's address
+
+	var draft string
+	provider.set(func(n int, w http.ResponseWriter, _ *http.Request) {
+		streamParts(w)
+		switch n {
+		case 1:
+			endCall(w, "key_list", `{}`)
+		case 2:
+			endCall(w, "network_fill", `{"transactions":[{"network":"eth","ethereum":{"to":{"key":"treasury"},"amount":"0.1"}}]}`)
+		case 3:
+			draft, _ = toolResult(t, lastTurn(provider.seen()[2]))["draft"].(string)
+			endCall(w, "sign_propose", `{"reason":"top up treasury","draft":"`+draft+`"}`)
+		default:
+			endTalkWrite(w, "proposed")
+		}
+	})
+	conv := key.ConversationID("ecdsa", generator)
+	if _, got := summonIn(t, a, conv[:], "@auditor send 0.1 ETH to treasury"); !strings.HasSuffix(got, "commit:proposed end") {
+		t.Fatalf("events = %s", got)
+	}
+	calls := provider.seen()
+	if listed := lastTurn(calls[1]); !strings.Contains(listed, `\"alias\":\"treasury\"`) || !strings.Contains(listed, treasury) {
+		t.Errorf("key_list in a Key's Conversation answered %s", listed)
+	}
+	filled := toolResult(t, lastTurn(calls[2]))
+	note := filled["notes"].([]any)[0].(map[string]any)
+	var lines []string
+	for _, l := range note["lines"].([]any) {
+		lines = append(lines, l.(string))
+	}
+	want := []string{"to " + treasury + " (Key treasury)", "value 100000000000000000 wei (0.1 ETH)"}
+	for _, w := range want {
+		if !strings.Contains(strings.Join(lines, "\n"), w) {
+			t.Errorf("network_fill's lines lack %q:\n%s", w, strings.Join(lines, "\n"))
+		}
+	}
+	proposed := lastTurn(calls[3])
+	if strings.Contains(proposed, `"is_error":true`) {
+		t.Fatalf("sign_propose answered %s", proposed)
+	}
+	d := waitSign(t, a, toolResult(t, proposed)["msg_id"].(string), func(signreq.Detail) bool { return true })
+	for _, w := range want {
+		if !strings.Contains(strings.Join(d.Details[0].Lines, "\n"), w) {
+			t.Errorf("sign inspect's lines lack %q:\n%s", w, strings.Join(d.Details[0].Lines, "\n"))
+		}
+	}
+}
