@@ -60,6 +60,8 @@ hosts the Node, so the CLI keeps working against a Node the app is hosting.
   front-ends a Node hosted elsewhere such as an always-on cloud Node, adds a
   second implementation over a connection, without changing the front ends.
   Nothing in the API may assume a unix socket, a terminal or a desktop OS.
+  [ADR 0050](0050-a-front-end-attaches-to-a-node-over-its-groups-tailnet.md)
+  is that client mode.
 - **Moved slice by slice.** Each area moves its CLI verbs onto `internal/node`
   in the same change that adds what the app needs from it. A verb's output and
   exit codes do not change when it moves. Trigger config gains write

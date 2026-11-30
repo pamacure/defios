@@ -36,6 +36,18 @@ _Avoid_: peer id, member id, node key, auth public key
 What a Node takes up on its machine: disk for its binary, data, config and each Group, and the memory and CPU of the process serving it, as `node usage` reports. Unrelated to Token Usage; it says nothing about agents or Providers.
 _Avoid_: usage (alone), resource usage, footprint, stats
 
+**Host**:
+The one process serving a Node on its machine: `serve`, or the desktop app. A Node has at most one Host at a time.
+_Avoid_: server, daemon, backend
+
+**Attach**:
+A front end driving a Node that a Host on another machine serves, over the tailnet of the Group both serve, acting as that Node while attached. Only a Roster Node of the front end's own Node's Current Group can be attached to, and only by a Node holding an Attach grant from it.
+_Avoid_: connect, remote, client mode, session (that is a keygen's or signing's)
+
+**Attach grant**:
+A Node's permission for one other Node of one of its Groups' Rosters, named by Node ID, to Attach to it in that Group alone. Given and revoked only at the Host's own command line, never from the desktop app or over an Attach; a Node starts with none, sharing a Roster grants nothing, and a grant in one Group grants nothing in another.
+_Avoid_: authorization, ACL, pairing, controller
+
 **Identity**:
 A Node's signed advertisement of Node ID, auth public key, encryption public key, display name, and tsnet hostname, published on the tailnet for discovery and Group formation.
 _Avoid_: profile, peer record, hello
