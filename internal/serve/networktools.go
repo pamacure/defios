@@ -213,7 +213,8 @@ func noBalanceNetwork(alias, typ string, aliases []string, nets []network.Networ
 	}
 	for _, n := range nets {
 		if n.Alias == alias {
-			return fmt.Errorf("network %s is %s, but this Key's Network type is %s: name one of its %s Networks (%s)", alias, n.Type, typ, typ, strings.Join(aliases, ", "))
+			return fmt.Errorf("%w of this Key's Network type: %s is %s, but this Key's Network type is %s; its %s Networks are %s",
+				network.ErrUnknown, alias, n.Type, typ, typ, strings.Join(aliases, ", "))
 		}
 	}
 	return fmt.Errorf("%w: %q; this Key's %s Networks are %s", network.ErrUnknown, alias, typ, strings.Join(aliases, ", "))

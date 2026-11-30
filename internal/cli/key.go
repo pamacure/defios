@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -52,13 +53,34 @@ func keyCommand(g *globals) *cobra.Command {
 			return runKeyAlias(cmd.Context(), g, args[0], args[1], false)
 		},
 	}
+	var balanceNetwork string
+	balance := &cobra.Command{
+		Use:   "balance <key>",
+		Short: "Read a Key's balance on its Networks: BTC, SOL or an EVM chain's gas token",
+		Long: `Reads the Key's balance from the chain on each of this Node's Networks of the Key's Network type,
+or on the one --network names, through the Network's own endpoints, each checked to serve its chain first.
+<key> is curve:hex, the Conversation ID or the alias. It needs the Group served, and writes nothing.
+
+  ethereum  eth_getBalance at the latest block, in wei; the coin is named for well-known chains.
+  solana    getBalance at the confirmed commitment, in lamports.
+  bitcoin   scantxoutset over the Key's address: confirmed outputs only. It scans the node's whole
+            UTXO set, which takes minutes on mainnet, and a hosted endpoint may not offer it.
+
+Tokens (ERC-20, SPL) are not read. Reading every Network, one that fails prints its error and the
+others still print; reading the one --network names, its failure is the command's.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runKeyBalance(cmd.Context(), g, args[0], balanceNetwork)
+		},
+	}
+	balance.Flags().StringVar(&balanceNetwork, "network", "", "read only this Network, by alias")
 	alias.Flags().BoolVar(&clearAlias, "clear", false, "remove the Key's alias")
 	bindWriteGroupFlag(g, alias)
 	pass.bind(list)
 	pass.bind(inspect)
 	bindGroupFlag(g, list)
 	bindGroupFlag(g, inspect)
-	root.AddCommand(list, inspect, alias)
+	root.AddCommand(list, inspect, alias, balance)
 	return root
 }
 
@@ -209,4 +231,45 @@ func viewOf(g *globals, k node.Key) keyView {
 		ConversationID: k.ConversationID, Workspace: k.Workspace, SessionID: k.SessionID,
 		T: k.T, N: k.N, Share: k.Share, NetworkType: k.NetworkType, Addresses: k.Addresses,
 	}
+}
+
+// runKeyBalance prints the balance of the Key query names on alias, or on
+// each of its Networks of its type with alias "", read by the serving
+// process (ADR 0051).
+func runKeyBalance(ctx context.Context, g *globals, query, alias string) error {
+	h, err := openNode(g)
+	if err != nil {
+		return err
+	}
+	v, err := h.KeyBalance(ctx, node.ServedGroup, query, alias)
+	if err != nil {
+		return signError(err)
+	}
+	failed := slices.ContainsFunc(v.Balances, func(b node.NetworkBalance) bool { return b.Error != "" })
+	if g.json {
+		if err := g.emitJSON(v); err != nil || !failed {
+			return err
+		}
+		return exitOperational(errors.New("some balances could not be read"))
+	}
+	p := g.out()
+	for _, b := range v.Balances {
+		if b.Error != "" {
+			fmt.Fprintf(g.app.Stdout, "%s  %s  %s  error: %s\n", p.primary(b.Network), b.Chain, b.Address, b.Error)
+			continue
+		}
+		amount := b.Amount
+		if b.Coin != "" {
+			amount += " " + b.Coin
+		}
+		at := ""
+		if b.Height != 0 {
+			at = fmt.Sprintf("  at block %d", b.Height)
+		}
+		fmt.Fprintf(g.app.Stdout, "%s  %s  %s  %s (%s %s)%s\n", p.primary(b.Network), b.Chain, b.Address, amount, b.Balance, b.Unit, at)
+	}
+	if failed {
+		return exitOperational(errors.New("some balances could not be read"))
+	}
+	return nil
 }

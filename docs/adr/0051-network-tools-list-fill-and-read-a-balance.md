@@ -46,8 +46,9 @@ This amends [ADR 0029](0029-an-agent-profile-holds-the-whole-agent.md),
   is the Tool's error.
 - **A front end reads the same balances.** `Node.KeyBalance` (serve's
   `POST /v1/key/balance`, and over an Attach) gives what `network_balance`
-  does, so the desktop shows each balance under its address in a Key's
-  Conversation, read when the Key is first shown and on Refresh, never on
-  a timer: a Bitcoin scan is too slow to repeat unasked. An Ethereum
+  does. `defios key balance <key> [--network <alias>]` prints it, failing
+  when any Network's read did. The desktop shows each balance under its
+  address in a Key's Conversation, read when the Key is first shown and on
+  Refresh, never on a timer: a Bitcoin scan is too slow to repeat unasked. An Ethereum
   balance names its coin for well-known chains (ETH, POL, BNB, AVAX,
   xDAI) and none for others.

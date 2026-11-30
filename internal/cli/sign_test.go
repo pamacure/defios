@@ -33,9 +33,10 @@ type signServe struct {
 	refuseKind string
 	queued     bool
 
-	mu      sync.Mutex
-	refuses []string
-	fills   []string
+	mu       sync.Mutex
+	refuses  []string
+	fills    []string
+	balances []string
 }
 
 func newSignServe(t *testing.T, dir string, ss *signServe) *signServe {
@@ -60,6 +61,22 @@ func newSignServe(t *testing.T, dir string, ss *signServe) *signServe {
 			return
 		}
 		w.Write([]byte(filled))
+	})
+	mux.HandleFunc("POST /v1/key/balance", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		ss.mu.Lock()
+		ss.balances = append(ss.balances, string(b))
+		ss.mu.Unlock()
+		if strings.Contains(string(b), `"network":"nope"`) {
+			w.Header().Set("X-DeFiOS-Error", "no-network")
+			http.Error(w, `network: no such network: "nope"; this Key's ethereum Networks are eth, base`, http.StatusNotFound)
+			return
+		}
+		rows := `{"network":"eth","chain":"ethereum chain 1","address":"0xab","balance":"1500000000000000000","unit":"wei","amount":"1.5","coin":"ETH","endpoint":"https://rpc.example"}`
+		if !strings.Contains(string(b), `"network":"eth"`) {
+			rows += `,{"network":"base","chain":"ethereum chain 8453","address":"0xab","error":"network base: connection refused"}`
+		}
+		w.Write([]byte(`{"key":"ecdsa:ab","network_type":"ethereum","balances":[` + rows + `]}`))
 	})
 	mux.HandleFunc("POST /v1/sign/refuse", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -184,5 +201,32 @@ func TestSignFill(t *testing.T) {
 	r = run(t, nil, `[{"network":"btc","bitcoin":{}}]`, "--dir", dir, "sign", "fill", "--key", "ecdsa:ab", "--transactions", "-")
 	if r.code != 1 || !strings.Contains(r.stderr, "cannot be filled") {
 		t.Errorf("bitcoin: exit %d, stderr %q", r.code, r.stderr)
+	}
+}
+
+// key balance asks the serving process for the Key's balances and prints
+// one line per Network; one that could not be read prints its error and
+// fails the command, and a --network that is none is a usage error.
+func TestKeyBalance(t *testing.T) {
+	dir := t.TempDir()
+	ss := newSignServe(t, dir, &signServe{})
+	r := run(t, nil, "", "--dir", dir, "key", "balance", "ecdsa:ab")
+	if r.code != 2 { // ExitOperational
+		t.Fatalf("a failed Network must fail the command: exit %d", r.code)
+	}
+	if !strings.Contains(r.stdout, "eth  ethereum chain 1  0xab  1.5 ETH (1500000000000000000 wei)") ||
+		!strings.Contains(r.stdout, "base  ethereum chain 8453  0xab  error: network base: connection refused") {
+		t.Errorf("stdout %q", r.stdout)
+	}
+	if len(ss.balances) != 1 || ss.balances[0] != `{"key":"ecdsa:ab"}` {
+		t.Errorf("balance bodies = %v", ss.balances)
+	}
+	r = run(t, nil, "", "--dir", dir, "--json", "key", "balance", "ecdsa:ab", "--network", "eth")
+	if r.code != 0 || !strings.Contains(r.stdout, `"amount": "1.5"`) || ss.balances[1] != `{"key":"ecdsa:ab","network":"eth"}` {
+		t.Errorf("--json: stdout %q, bodies %v", r.stdout, ss.balances)
+	}
+	r = run(t, nil, "", "--dir", dir, "key", "balance", "ecdsa:ab", "--network", "nope")
+	if r.code != 1 || !strings.Contains(r.stderr, "no such network") {
+		t.Errorf("unknown network: exit %d, stderr %q", r.code, r.stderr)
 	}
 }

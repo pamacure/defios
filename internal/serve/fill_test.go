@@ -329,7 +329,7 @@ func TestAnAgentListsNetworksAndReadsTheKeysBalance(t *testing.T) {
 	if _, err := a.client().KeyBalance(context.Background(), ref, "btc"); err == nil || !strings.Contains(err.Error(), "Network type is ethereum") {
 		t.Errorf("KeyBalance on btc: %v", err)
 	}
-	for i, want := range map[int]string{3: "network btc is bitcoin, but this Key's Network type is ethereum", 4: `no such network: \"nope\"`} {
+	for i, want := range map[int]string{3: "btc is bitcoin, but this Key's Network type is ethereum", 4: `no such network: \"nope\"`} {
 		if turn := lastTurn(calls[i]); !strings.Contains(turn, `"is_error":true`) || !strings.Contains(turn, want) {
 			t.Errorf("call %d answered %s, want an error saying %s", i, turn, want)
 		}
