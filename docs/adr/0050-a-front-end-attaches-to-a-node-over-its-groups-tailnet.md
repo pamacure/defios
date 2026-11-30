@@ -98,3 +98,11 @@ granted, but not their passphrases, secret values or Backups.
   Like Job Runs, it stays out of a Backup. A connection that names another
   Group is dropped before it says who it is, so the log has no entry for
   it.
+- **A host that stops serving says so.** A Lock or Switch ends each
+  Attach with `host stopped`, told to the attacher and logged as such.
+- **An Attach can make the host run code**, through an exec Job it adds and
+  runs, or a Plugin's MCP server. That code runs as the host's user, so it
+  could write an Attach grant, and that is accepted. A grant already trusts
+  the attaching machine with the host (see "Who may attach"). What the
+  boundary guarantees is that no call grants: no `node.Node` method writes a
+  grant, so an Attach cannot grant a third Node in a single step.

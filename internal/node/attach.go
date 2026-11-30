@@ -189,6 +189,8 @@ func (a *attachHost) watchGrants(ctx context.Context) {
 // ends, and logs it.
 func (a *attachHost) handle(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
+	// Until the handshake is done, a host that stops just closes conn;
+	// after it, the Server tells the attacher why.
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	rec, err := group.LoadAlias(a.h.p.GroupsDir(), a.alias)
@@ -216,6 +218,10 @@ func (a *attachHost) handle(ctx context.Context, conn net.Conn) {
 		if errors.As(err, &r) {
 			a.log(who, !r.Verified, start, attach.ReasonOf(err))
 		}
+		return
+	}
+	if !stop() {
+		a.log(who, false, start, attach.ReasonHostStopped)
 		return
 	}
 	a.h.o.Logf("node: %s attached in Group %s", who, a.alias)

@@ -90,13 +90,14 @@ func (s *Server) write(f Frame) error {
 }
 
 // Serve answers calls with h until the Attach ends, and returns how: the
-// error End was given, ctx's error, io.EOF when the attacher closed the
-// connection, or the error that broke it. Every call has returned by then.
+// error End was given, ErrHostStopped once ctx ends (the host stopped
+// serving, and says so to the attacher), io.EOF when the attacher closed
+// the connection, or the error that broke it. Every call has returned by
+// then.
 func (s *Server) Serve(ctx context.Context, h Handler) error {
-	parent := ctx
-	ctx, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(ctx, func() { s.conn.Close() })
+	stop := context.AfterFunc(ctx, func() { s.End(ErrHostStopped) })
 	defer stop()
+	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	var why error
 	for {
@@ -147,9 +148,6 @@ func (s *Server) Serve(ctx context.Context, h Handler) error {
 	case <-s.ended:
 		return s.endErr
 	default:
-	}
-	if err := parent.Err(); err != nil {
-		return err
 	}
 	return why
 }

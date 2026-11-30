@@ -322,3 +322,28 @@ func TestEveryNodeMethodHasAnAttachPolicy(t *testing.T) {
 		t.Fatalf("no Attach policy for %v", missing)
 	}
 }
+
+// A host that stops serving tells its Attaches why, and logs them so.
+func TestAHostThatStopsServingEndsItsAttachesSayingSo(t *testing.T) {
+	hs := formedForAttach(t)
+	hs.grant(t, "alpha", hs.bob.id)
+	c := hs.attach(t)
+	var id string // once a call is answered, the Attach is being served
+	if err := c.Call(context.Background(), "NodeID", nil, &id); err != nil {
+		t.Fatal(err)
+	}
+	if err := hs.alice.h.Lock(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-c.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the Attach outlived its host's serve")
+	}
+	if !errors.Is(c.Err(), attach.ErrHostStopped) {
+		t.Fatalf("ended with %v; want ErrHostStopped", c.Err())
+	}
+	if e := hs.logged(t, 1)[0]; e.Reason != attach.ReasonHostStopped {
+		t.Fatalf("logged %+v", e)
+	}
+}

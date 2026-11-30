@@ -22,6 +22,7 @@ const (
 	CodeUnauthenticated = "unauthenticated"
 	CodeNotGranted      = "not_granted"
 	CodeRevoked         = "revoked"
+	CodeHostStopped     = "host_stopped"
 	CodeNotOverAttach   = "not_over_attach"
 )
 
@@ -29,6 +30,7 @@ var sentinels = map[string]error{
 	CodeUnauthenticated: ErrUnauthenticated,
 	CodeNotGranted:      ErrNotGranted,
 	CodeRevoked:         ErrRevoked,
+	CodeHostStopped:     ErrHostStopped,
 	CodeNotOverAttach:   ErrNotOverAttach,
 }
 

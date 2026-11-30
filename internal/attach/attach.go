@@ -55,6 +55,9 @@ var (
 	ErrNotGranted = errors.New("attach: this Node holds no Attach grant from the host in this Group")
 	// ErrRevoked: the host revoked the attacher's grant, ending the Attach.
 	ErrRevoked = errors.New("attach: the host revoked this Node's Attach grant")
+	// ErrHostStopped: the host stopped serving the Group, as a Lock or a
+	// Switch does, ending the Attach.
+	ErrHostStopped = errors.New("attach: the host stopped serving this Group")
 	// ErrNotOverAttach: the call is one an Attach may not make (ADR 0050).
 	ErrNotOverAttach = errors.New("attach: not allowed over an Attach")
 )
@@ -76,6 +79,7 @@ func (e *VersionError) Error() string {
 const (
 	ReasonDetached        = "detached"
 	ReasonRevoked         = "revoked"
+	ReasonHostStopped     = "host stopped"
 	ReasonDropped         = "dropped"
 	ReasonVersion         = "version refused"
 	ReasonNotGranted      = "not granted"
@@ -95,6 +99,8 @@ func ReasonOf(err error) string {
 		return ReasonUnauthenticated
 	case errors.Is(err, ErrRevoked):
 		return ReasonRevoked
+	case errors.Is(err, ErrHostStopped):
+		return ReasonHostStopped
 	case errors.Is(err, io.EOF):
 		return ReasonDetached
 	}
