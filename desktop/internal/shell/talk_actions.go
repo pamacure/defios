@@ -212,9 +212,9 @@ func (t *talk) acceptKeygen(id, alias string) TalkState {
 	})
 }
 
-// markAccepted remembers that this device accepted keygen Session id. The
-// library does not say, so it is remembered for as long as the Group is
-// served here.
+// markAccepted remembers that this device accepted keygen Session id, so
+// the row says so before the Node's next read of its Keygens does
+// (AcceptedHere).
 func (t *talk) markAccepted(a at, id string) {
 	t.mu.Lock()
 	if t.gen == a.gen {

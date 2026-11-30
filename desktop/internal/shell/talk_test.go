@@ -12,6 +12,7 @@ import (
 	"defios.com/internal/config"
 	"defios.com/internal/node"
 	"defios.com/internal/serve"
+	"defios.com/internal/session"
 	"defios.com/internal/transcript"
 	"defios.com/internal/trigger"
 )
@@ -466,6 +467,56 @@ func TestAnotherDevicesKeygenIsAcceptedOrAbortedHere(t *testing.T) {
 	eventuallyTalk(t, s, func(ts shell.TalkState) bool { return len(ts.Keygens) == 1 })
 	if a := r.node.tk().aborted; len(a) != 1 || a[0] != "th1rd" {
 		t.Fatalf("aborted: %v", a)
+	}
+}
+
+func TestAKeygenRowShowsWhoStartedItAndWhereItRunsAndItsAbortSaysWhy(t *testing.T) {
+	r := newRig(t, "alpha")
+	s := served(t, r)
+	eventuallyTalk(t, s, func(ts shell.TalkState) bool { return len(ts.Conversations) == 1 })
+	yes := true
+	other := node.Session{
+		SessionID: "0ther", Status: "open", Curve: "eddsa", T: 2, N: 2, ProposedAlias: "cold",
+		StartedBy: session.NodeRef{NodeID: "b0b", DisplayName: "bob's laptop"},
+		RunningOn: []session.NodeRef{{NodeID: "b0b", DisplayName: "bob's laptop"}},
+	}
+	r.node.mu.Lock()
+	r.node.tk().keygens = append(r.node.tk().keygens, other)
+	r.node.mu.Unlock()
+	r.node.emit(node.Event{Session: &node.SessionEvent{Group: "alpha", Session: other}})
+	ts := eventuallyTalk(t, s, func(ts shell.TalkState) bool { return len(ts.Keygens) == 1 })
+	if kg := ts.Keygens[0]; kg.StartedBy != "bob's laptop" || !slices.Equal(kg.RunningOn, []string{"bob's laptop"}) || kg.Accepted {
+		t.Fatalf("keygen row: %+v", kg)
+	}
+
+	// This device's engine sends its first round: the row grows, and the
+	// Session's event says nothing new in talk. Accepted comes from the
+	// Node, as after a restart of this app.
+	other.AcceptedHere = &yes
+	other.RunningOn = append(other.RunningOn, session.NodeRef{NodeID: "a11ce", DisplayName: "alice's desk"})
+	r.node.mu.Lock()
+	r.node.tk().keygens[0] = other
+	r.node.mu.Unlock()
+	r.node.emit(node.Event{Session: &node.SessionEvent{Group: "alpha", Session: other}})
+	ts = eventuallyTalk(t, s, func(ts shell.TalkState) bool { return len(ts.Keygens) == 1 && len(ts.Keygens[0].RunningOn) == 2 })
+	if !ts.Keygens[0].Accepted {
+		t.Fatalf("keygen row: %+v", ts.Keygens[0])
+	}
+
+	if ts := s.AbortKeygen("0ther", "wrong threshold"); ts.Problem != nil {
+		t.Fatalf("abort: %+v", ts.Problem)
+	}
+	ts = eventuallyTalk(t, s, func(ts shell.TalkState) bool {
+		return slices.ContainsFunc(ts.Items, func(it shell.Item) bool { return strings.Contains(it.Text, "aborted") })
+	})
+	var lines []string
+	for _, it := range ts.Items {
+		if it.Kind == shell.KindSystem {
+			lines = append(lines, it.Text)
+		}
+	}
+	if len(lines) != 2 || !strings.Contains(lines[0], "being made") || lines[1] != "Making the Key cold (EdDSA, 2 of 2) was aborted: wrong threshold." {
+		t.Fatalf("system lines: %q", lines)
 	}
 }
 

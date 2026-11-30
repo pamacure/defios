@@ -158,6 +158,11 @@ type Keygen struct {
 	NetworkType string
 	// Accepted: this device has accepted it, so its engine may start.
 	Accepted bool
+	// StartedBy is the device that started it, by name. RunningOn are the
+	// devices whose engines have sent a round for it, in the order they
+	// first did: the only sign another has accepted it (ADR 0049).
+	StartedBy string
+	RunningOn []string
 }
 
 // RosterNode is one device of the Group.
@@ -398,8 +403,9 @@ type talk struct {
 	over     []Override
 	system   map[string][]Item // by Conversation
 	live     map[string][]*LiveChain
-	accepted map[string]bool // keygen Sessions this device accepted
-	starting int             // StartKeygen calls under way
+	accepted map[string]bool   // keygen Sessions this device accepted
+	told     map[string]string // the status of each keygen Session talk has said
+	starting int               // StartKeygen calls under way
 	// reqs are the Group's Sign Requests, in log order; cards are the
 	// open Conversation's, decoded, by msg_id.
 	reqs  []node.SignRequest
@@ -437,7 +443,7 @@ func (t *talk) serve(n TalkNode, self, group string, st node.Status) {
 		t.wroteVer++
 		t.handles, t.sizes, t.agents, t.over = nil, nil, nil, nil
 		t.system, t.live = map[string][]Item{}, map[string][]*LiveChain{}
-		t.accepted, t.proposed = map[string]bool{}, nil
+		t.accepted, t.told, t.proposed = map[string]bool{}, map[string]string{}, nil
 		t.reqs, t.cards, t.focus = nil, map[string]node.SignRequestDetail{}, ""
 		t.failed = map[string]*Problem{}
 	}
@@ -868,9 +874,14 @@ func (t *talk) snapshot() TalkState {
 		st.Conversations = append(st.Conversations, row)
 	}
 	for _, s := range t.convs.Keygens {
+		running := []string{}
+		for _, n := range s.RunningOn {
+			running = append(running, deviceName(n))
+		}
 		st.Keygens = append(st.Keygens, Keygen{
 			SessionID: s.SessionID, Curve: s.Curve, T: int(s.T), N: int(s.N), Alias: s.ProposedAlias,
-			NetworkType: s.ProposedNetworkType, Accepted: t.accepted[s.SessionID],
+			NetworkType: s.ProposedNetworkType, Accepted: t.accepted[s.SessionID] || (s.AcceptedHere != nil && *s.AcceptedHere),
+			StartedBy: deviceName(s.StartedBy), RunningOn: running,
 		})
 	}
 	st.Items = t.items()
@@ -1372,11 +1383,21 @@ func (t *talk) say(conv, text string) {
 	t.system[conv] = append(t.system[conv], Item{Kind: KindSystem, At: time.Now(), Text: text})
 }
 
-// Session's moves show as its Sign Request's. t.mu is held.
+// deviceName is a Roster Node by name, or by its shortened ID.
+func deviceName(n session.NodeRef) string {
+	if n.DisplayName != "" {
+		return n.DisplayName
+	}
+	return shortKey(n.NodeID)
+}
+
+// Session's moves show as its Sign Request's. A keygen's event also comes
+// as a device first runs it, which says nothing in talk. t.mu is held.
 func (t *talk) session(sum node.Session) {
-	if sum.SignRequest != "" {
+	if sum.SignRequest != "" || t.told[sum.SessionID] == sum.Status {
 		return
 	}
+	t.told[sum.SessionID] = sum.Status
 	what := fmt.Sprintf("%s, %d of %d", curveName(sum.Curve), sum.T, sum.N)
 	if sum.ProposedAlias != "" {
 		what = sum.ProposedAlias + " (" + what + ")"
@@ -1387,7 +1408,11 @@ func (t *talk) session(sum node.Session) {
 	case session.Complete:
 		t.say(node.GroupTalk, "New Key ready: "+what+".")
 	case session.Aborted:
-		t.say(node.GroupTalk, "Making the Key "+what+" was aborted.")
+		why := ""
+		if sum.Reason != "" {
+			why = ": " + sum.Reason
+		}
+		t.say(node.GroupTalk, "Making the Key "+what+" was aborted"+why+".")
 	}
 }
 

@@ -50,16 +50,33 @@ func TestSessionListAndInspectReadTheReplicaWithoutServe(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("lines = %q", lines)
 	}
-	if lines[0] != aborted+"  aborted  ecdsa  t=2 n=2" {
+	a8, b8 := alice.NodeID.String()[:8], bob.NodeID.String()[:8]
+	if lines[0] != aborted+"  aborted  ecdsa  t=2 n=2  started_by="+a8+"  reason=operator stop" {
 		t.Errorf("line 0 = %q", lines[0])
 	}
-	if lines[1] != openID+"  open  eddsa  t=2 n=2" {
+	if lines[1] != openID+"  open  eddsa  t=2 n=2  started_by="+a8+"  running_on="+b8 {
 		t.Errorf("line 1 = %q", lines[1])
+	}
+
+	r = run(t, nil, "", "--dir", dir, "session", "list", "--json")
+	var list []session.Summary
+	if err := json.Unmarshal([]byte(r.stdout), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].Reason != "operator stop" || list[0].StartedBy.NodeID != alice.NodeID.String() ||
+		len(list[1].RunningOn) != 1 || list[1].RunningOn[0].NodeID != bob.NodeID.String() || list[1].AcceptedHere != nil {
+		t.Fatalf("json list = %+v", list)
+	}
+	if strings.Contains(r.stdout, "accepted_here") {
+		t.Fatalf("accepted_here without serve: %s", r.stdout)
 	}
 
 	r = run(t, nil, "", "--dir", dir, "session", "inspect", openID)
 	if r.code != 0 {
 		t.Fatalf("inspect exit %d: %s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "started_by "+a8+"\n") || !strings.Contains(r.stdout, "running_on\n  "+bob.NodeID.String()+"\n") {
+		t.Fatalf("inspect progress:\n%s", r.stdout)
 	}
 	if !strings.Contains(r.stdout, "status open") || !strings.Contains(r.stdout, "  "+alice.NodeID.String()) || !strings.Contains(r.stdout, "  "+bob.NodeID.String()+" eddsa:02aa") {
 		t.Fatalf("inspect:\n%s", r.stdout)
@@ -153,6 +170,7 @@ func seedSessions(t *testing.T, dir string) (alice, bob *identity.Node, aborted,
 	apply(alice, cosl.TypeSessionStart, &coslv1.SessionStart{SessionId: aID[:], Curve: "ecdsa", T: 2, N: 2, Participants: parts})
 	apply(bob, cosl.TypeSessionAbort, &coslv1.SessionAbort{SessionId: aID[:], Reason: "operator stop"})
 	apply(alice, cosl.TypeSessionStart, &coslv1.SessionStart{SessionId: bID[:], Curve: "eddsa", T: 2, N: 2, Participants: parts})
+	apply(bob, cosl.TypeTssSession, &coslv1.TssSession{SessionId: bID[:], Data: []byte{1}})
 	apply(bob, cosl.TypeSessionComplete, &coslv1.SessionComplete{SessionId: bID[:], Curve: "eddsa", PublicKey: []byte{0x02, 0xaa}})
 	return alice, bob, aID.String(), bID.String()
 }
@@ -209,7 +227,11 @@ func TestSessionListAndInspectShowOnlyAValidProposal(t *testing.T) {
 		ids[1] + "  open  ecdsa  t=1 n=1",
 		ids[2] + "  open  ecdsa  t=1 n=1",
 	}
-	if got := strings.Split(strings.TrimSpace(r.stdout), "\n"); strings.Join(got, "\n") != strings.Join(want, "\n") {
+	got := strings.Split(strings.TrimSpace(r.stdout), "\n")
+	for i, line := range got {
+		got[i], _, _ = strings.Cut(line, "  started_by=")
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("list:\n%s", r.stdout)
 	}
 

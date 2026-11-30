@@ -38,6 +38,25 @@ type Summary struct {
 	Started  string `json:"started"`
 	EndSeq   uint64 `json:"end_seq,omitempty"`
 	Ended    string `json:"ended,omitempty"`
+	// StartedBy is the Node that wrote its session.start.
+	StartedBy NodeRef `json:"started_by"`
+	// Reason is an aborted Session's: the first abort's.
+	Reason string `json:"reason,omitempty"`
+	// AcceptedHere is whether this Node has given an open keygen Session
+	// its local accept, which never reaches the log; nil when no serve of
+	// this Group says (ADR 0049).
+	AcceptedHere *bool `json:"accepted_here,omitempty"`
+	// RunningOn are the participants that have written a round message for
+	// an open keygen Session, in the order they first did: the only sign
+	// on the log that another Node has accepted it (ADR 0049).
+	RunningOn []NodeRef `json:"running_on,omitempty"`
+}
+
+// NodeRef names a Node: its ID, and its display name when the reader has
+// the Roster.
+type NodeRef struct {
+	NodeID      string `json:"node_id"`
+	DisplayName string `json:"display_name,omitempty"`
 }
 
 // Completion is one participant's session.complete, as `session inspect` shows it.
@@ -54,48 +73,73 @@ type Detail struct {
 	Summary
 	Participants []string     `json:"participants"`
 	Completes    []Completion `json:"completes"`
-	Reason       string       `json:"reason,omitempty"`
 }
 
 // ReadOption tunes how Sessions are read off replica rows.
-type ReadOption func(*verifier)
+type ReadOption func(*reading)
+
+type reading struct {
+	verify   verifier
+	roster   *group.Roster
+	accepted map[ID]bool // nil: not known
+}
 
 // WithSignInfo makes a signing Session complete only on a session.complete
 // whose signatures verify against the Key and Digests lookup resolves. Without
 // it, readers trust a complete row.
 func WithSignInfo(lookup func(requestID [32]byte) (SignInfo, error)) ReadOption {
-	return func(v *verifier) {
-		*v = func(r *rec, c seen) bool {
+	return func(o *reading) {
+		o.verify = func(r *rec, c seen) bool {
 			info, err := lookup(r.signReq)
 			return err == nil && info.verifies(c.signatures)
 		}
 	}
 }
 
-func verifierOf(opts []ReadOption) verifier {
-	var v verifier
-	for _, o := range opts {
-		o(&v)
-	}
-	return v
+// WithRoster names the Nodes a Session shows by their display names.
+func WithRoster(roster group.Roster) ReadOption {
+	return func(o *reading) { o.roster = &roster }
 }
 
-// List reads Sessions off replica rows, in start order.
+// WithAcceptedHere sets AcceptedHere on each open keygen Session: true for
+// those in ids, which this Node's serve says it has accepted.
+func WithAcceptedHere(ids []ID) ReadOption {
+	return func(o *reading) {
+		o.accepted = map[ID]bool{}
+		for _, id := range ids {
+			o.accepted[id] = true
+		}
+	}
+}
+
+func readingOf(opts []ReadOption) reading {
+	var o reading
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return o
+}
+
+// List reads Sessions off replica rows, in start order. A Session's
+// RunningOn is read off the rows' tss.session messages, which ReadRows
+// gives with the rest.
 func List(rows []cosl.Row, opts ...ReadOption) ([]Summary, error) {
-	recs, err := parse(rows, verifierOf(opts))
+	o := readingOf(opts)
+	recs, err := parse(rows, o.verify)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Summary, 0, len(recs))
 	for _, r := range recs {
-		out = append(out, r.summary())
+		out = append(out, r.summary(o))
 	}
 	return out, nil
 }
 
 // Inspect reads one Session. ErrUnknownSession when id never started.
 func Inspect(rows []cosl.Row, id ID, opts ...ReadOption) (Detail, error) {
-	recs, err := parse(rows, verifierOf(opts))
+	o := readingOf(opts)
+	recs, err := parse(rows, o.verify)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -103,14 +147,49 @@ func Inspect(rows []cosl.Row, id ID, opts ...ReadOption) (Detail, error) {
 	if r == nil {
 		return Detail{}, ErrUnknownSession
 	}
-	return r.detail(), nil
+	return r.detail(o), nil
+}
+
+// ReadRows reads off store the rows of types and the tss.session rows
+// since the earliest start of a keygen Session still open, in seq order:
+// what List needs to show which Nodes run it. Only one keygen is open at a
+// time, so this is about one keygen's rounds and any signing traffic
+// beside it; with none open, no round is read (ADR 0014).
+func ReadRows(store *cosl.Store, types []uint32) ([]cosl.Row, error) {
+	rows, err := store.Log(cosl.Query{MsgTypes: types})
+	if err != nil {
+		return nil, err
+	}
+	recs, err := parse(rows, nil)
+	if err != nil {
+		return nil, err
+	}
+	var since uint64
+	open := false
+	for _, r := range recs {
+		if !r.isSign && r.status == Open && (!open || r.startSeq < since) {
+			since, open = r.startSeq, true
+		}
+	}
+	if !open {
+		return rows, nil
+	}
+	rounds, err := store.Log(cosl.Query{MsgTypes: []uint32{cosl.TypeTssSession}, AfterSeq: since})
+	if err != nil {
+		return nil, err
+	}
+	merged := make([]cosl.Row, 0, len(rows)+len(rounds))
+	merged = append(merged, rows...)
+	merged = append(merged, rounds...)
+	slices.SortFunc(merged, func(a, b cosl.Row) int { return cmp.Compare(a.Seq, b.Seq) })
+	return merged, nil
 }
 
 // Signatures are the signatures a signing Session for the sign.request
 // requestID completed with: the first session.complete that counts. ok is
 // false when no such Session has completed.
 func Signatures(rows []cosl.Row, requestID [32]byte, opts ...ReadOption) (sigs [][]byte, ok bool) {
-	recs, err := parse(rows, verifierOf(opts))
+	recs, err := parse(rows, readingOf(opts).verify)
 	if err != nil {
 		return nil, false
 	}
@@ -140,7 +219,7 @@ type SignedSession struct {
 // SignedSessions are the signing Sessions in rows that completed, in start
 // order: what a Node broadcasts once signed (ADR 0045).
 func SignedSessions(rows []cosl.Row, opts ...ReadOption) ([]SignedSession, error) {
-	recs, err := parse(rows, verifierOf(opts))
+	recs, err := parse(rows, readingOf(opts).verify)
 	if err != nil {
 		return nil, err
 	}
@@ -214,11 +293,22 @@ func (r *rec) gate() ID {
 	return r.id
 }
 
-func (r *rec) summary() Summary {
+func (r *rec) summary(o reading) Summary {
 	sum := Summary{
 		SessionID: r.id.String(), Status: r.status, Curve: r.curve, T: r.t, N: r.n, ProposedAlias: r.proposal.alias,
 		ProposedNetworkType: r.proposal.networkType,
 		StartSeq:            r.startSeq, Started: rfc3339(r.createdAt),
+		StartedBy: o.ref(r.sender),
+		Reason:    r.reason,
+	}
+	if r.status == Open && !r.isSign {
+		if o.accepted != nil {
+			here := o.accepted[r.id]
+			sum.AcceptedHere = &here
+		}
+		for _, id := range r.runningOn() {
+			sum.RunningOn = append(sum.RunningOn, o.ref(id))
+		}
 	}
 	switch r.status {
 	case Complete:
@@ -236,12 +326,35 @@ func (r *rec) summary() Summary {
 	return sum
 }
 
+// runningOn are the participants that have written a round for r, in the
+// order they first did.
+func (r *rec) runningOn() []identity.ID {
+	var out []identity.ID
+	for _, rd := range r.rounds {
+		if slices.Contains(r.participants, rd.sender) && !slices.Contains(out, rd.sender) {
+			out = append(out, rd.sender)
+		}
+	}
+	return out
+}
+
+// ref names id, by its display name when the Roster is known.
+func (o reading) ref(id identity.ID) NodeRef {
+	ref := NodeRef{NodeID: id.String()}
+	if o.roster != nil {
+		if n, ok := o.roster.Lookup(id); ok {
+			ref.DisplayName = n.DisplayName
+		}
+	}
+	return ref
+}
+
 // rfc3339 is created_at (Unix nanoseconds) as the readers write a time.
 func rfc3339(createdAt int64) string {
 	return time.Unix(0, createdAt).UTC().Format(time.RFC3339)
 }
 
-func (r *rec) detail() Detail {
+func (r *rec) detail(o reading) Detail {
 	parts := make([]string, len(r.participants))
 	for i, id := range r.participants {
 		parts[i] = id.String()
@@ -257,7 +370,7 @@ func (r *rec) detail() Detail {
 			completes[i].Signatures = append(completes[i].Signatures, hex.EncodeToString(sig))
 		}
 	}
-	return Detail{Summary: r.summary(), Participants: parts, Completes: completes, Reason: r.reason}
+	return Detail{Summary: r.summary(o), Participants: parts, Completes: completes}
 }
 
 // verifier says whether a signing Session's session.complete carries valid

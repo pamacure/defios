@@ -355,7 +355,7 @@ func (n *fakeNode) AbortSession(_ context.Context, group, id, reason string) err
 	if s.SessionID == "" {
 		return session.ErrUnknownSession
 	}
-	s.Status = session.Aborted
+	s.Status, s.Reason, s.RunningOn, s.AcceptedHere = session.Aborted, reason, nil, nil
 	n.emit(node.Event{Session: &node.SessionEvent{Group: group, Session: s}})
 	return nil
 }

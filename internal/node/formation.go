@@ -83,6 +83,7 @@ type servedAPI interface {
 	SessionStart(ctx context.Context, curve string, t int, alias, networkType string) (session.Summary, error)
 	SessionAccept(ctx context.Context, id session.ID, alias string) error
 	SessionAbort(ctx context.Context, id session.ID, reason string) error
+	SessionsAccepted(ctx context.Context) ([]session.ID, error)
 	KeyShares(ctx context.Context) ([]serve.KeyShare, error)
 	WaitingKeyAliases(ctx context.Context) (serve.WaitingKeyAliases, error)
 

@@ -159,10 +159,14 @@ func joined(t *testing.T, roster group.Roster, rows []cosl.Row) group.Roster {
 	return group.NewRoster(nodes...)
 }
 
+// details are recs as Inspect shows them, less RunningOn: serve's fold
+// drops the rounds of a Session that closes, even one whose completes then
+// disagree, and it never shows RunningOn.
 func details(recs []*rec) []Detail {
 	out := make([]Detail, len(recs))
 	for i, r := range recs {
-		out[i] = r.detail()
+		out[i] = r.detail(reading{})
+		out[i].RunningOn = nil
 	}
 	return out
 }

@@ -346,6 +346,7 @@ function keygenRow(k) {
   return h("div", { class: "conv provisional" },
     h("span", { class: "name" }, name),
     h("span", { class: "sub" }, `Being made · ${curveName(k.Curve)}${NETWORK_TYPES[k.NetworkType] ? ` for ${NETWORK_TYPES[k.NetworkType]}` : ""} · ${k.T} of ${k.N}`),
+    h("span", { class: "sub" }, keygenProgress(k)),
     aborting
       ? h("form", {
         class: "inline",
@@ -365,6 +366,16 @@ function keygenRow(k) {
           ? h("span", { class: "chip" }, "Accepted · waiting for the others")
           : h("button", { class: "btn small bright", type: "button", disabled: tui.busy, onclick: () => act("AcceptKeygen", k.SessionID, "") }, "Accept"),
         h("button", { class: "btn small", type: "button", disabled: tui.busy, onclick: () => { tui.aborting = k.SessionID; draw(); } }, "Abort")));
+}
+
+// keygenProgress says who started a keygen and which devices run it: a
+// device that has sent a round has accepted it (ADR 0049).
+function keygenProgress(k) {
+  const by = k.StartedBy ? `Started by ${k.StartedBy}` : "";
+  const running = k.RunningOn.length
+    ? `running on ${k.RunningOn.join(", ")} (${k.RunningOn.length} of ${k.N})`
+    : "not running yet";
+  return by ? `${by} · ${running}` : running.charAt(0).toUpperCase() + running.slice(1);
 }
 
 // input is a field whose value lives in tui.form[name].

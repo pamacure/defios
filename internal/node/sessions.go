@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"defios.com/internal/cosl"
+	"defios.com/internal/group"
 	"defios.com/internal/keyalias"
 	"defios.com/internal/network"
 	"defios.com/internal/serve"
@@ -119,34 +120,57 @@ func (h *Host) AbortSession(ctx context.Context, groupAlias, id, reason string) 
 }
 
 // Sessions lists groupAlias's Sessions in start order, from its replica.
-func (h *Host) Sessions(_ context.Context, groupAlias string) ([]Session, error) {
-	rows, err := h.sessionRows(groupAlias)
+// AcceptedHere is set only while groupAlias is served (ADR 0049).
+func (h *Host) Sessions(ctx context.Context, groupAlias string) ([]Session, error) {
+	rows, opts, err := h.sessionRows(ctx, groupAlias)
 	if err != nil {
 		return nil, err
 	}
-	return session.List(rows, serve.SignInfoOf(rows))
+	return session.List(rows, opts...)
 }
 
 // InspectSession is Session id of groupAlias, from its replica.
-func (h *Host) InspectSession(_ context.Context, groupAlias, id string) (SessionDetail, error) {
+func (h *Host) InspectSession(ctx context.Context, groupAlias, id string) (SessionDetail, error) {
 	sid, err := parseSessionID(id)
 	if err != nil {
 		return SessionDetail{}, err
 	}
-	rows, err := h.sessionRows(groupAlias)
+	rows, opts, err := h.sessionRows(ctx, groupAlias)
 	if err != nil {
 		return SessionDetail{}, err
 	}
-	return session.Inspect(rows, sid, serve.SignInfoOf(rows))
+	return session.Inspect(rows, sid, opts...)
 }
 
-func (h *Host) sessionRows(groupAlias string) ([]cosl.Row, error) {
+// sessionRows are the rows groupAlias's Sessions are read off, the rounds
+// of open ones among them, and the options the front ends read them with:
+// the Roster's names, and what this Node accepted if a serve says.
+func (h *Host) sessionRows(ctx context.Context, groupAlias string) ([]cosl.Row, []session.ReadOption, error) {
 	store, err := h.replica(groupAlias)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer store.Close()
-	return store.Log(cosl.Query{MsgTypes: signreq.LookupMsgTypes})
+	rows, err := session.ReadRows(store, signreq.LookupMsgTypes)
+	if err != nil {
+		return nil, nil, err
+	}
+	return rows, h.sessionOptions(ctx, groupAlias, rows), nil
+}
+
+// sessionOptions read Sessions off rows as a front end shows them. A Group
+// not served, or a serve that does not answer, leaves AcceptedHere unset.
+func (h *Host) sessionOptions(ctx context.Context, groupAlias string, rows []cosl.Row) []session.ReadOption {
+	opts := []session.ReadOption{serve.SignInfoOf(rows)}
+	if rec, err := group.LoadAlias(h.p.GroupsDir(), groupAlias); err == nil {
+		opts = append(opts, session.WithRoster(rec.Roster()))
+	}
+	if api, err := h.reach(ctx, groupAlias); err == nil {
+		if ids, err := api.SessionsAccepted(ctx); err == nil {
+			opts = append(opts, session.WithAcceptedHere(ids))
+		}
+	}
+	return opts
 }
 
 func parseSessionID(s string) (session.ID, error) {

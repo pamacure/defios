@@ -12,7 +12,8 @@ import (
 )
 
 // tellCommits tells Options.OnTalk each app.freeform the replica applies
-// after it starts, Options.OnSession each Session whose status that moves,
+// after it starts, Options.OnSession each Session whose status that moves
+// or that a Node writes its first round for (ADR 0049),
 // and Options.OnSignRequest each Sign Request it moves, or whose deadline
 // passes, until ctx ends. A restore, which rewrites the replica, tells none
 // of the talk it brings, only the Sessions and Sign Requests it moves.
@@ -23,7 +24,7 @@ func (s *server) tellCommits(ctx context.Context, store *cosl.Store, ob *outbox.
 		return
 	}
 	last, restores := m.LastAppliedSeq, m.Restores
-	list, err := sessionStatuses(store)
+	list, err := s.sessionStatuses(store)
 	if err != nil {
 		s.opts.Logf("serve: events: %v", err)
 	}
@@ -77,18 +78,26 @@ func (s *server) tellCommits(ctx context.Context, store *cosl.Store, ob *outbox.
 					}
 					reread = len(rows) > 0
 				}
+				if !reread && s.opts.OnSession != nil && notYetRunning(statuses) {
+					// A round may be a Node's first for an open Session.
+					rows, err := store.Log(cosl.Query{MsgTypes: []uint32{cosl.TypeTssSession}, AfterSeq: last, Limit: 1})
+					if err != nil {
+						return err
+					}
+					reread = len(rows) > 0
+				}
 				last = max(last, told, wk.Mark.LastAppliedSeq)
 			}
 			if !reread || !watched {
 				return nil
 			}
 			if s.opts.OnSession != nil {
-				now, err := sessionStatuses(store)
+				now, err := s.sessionStatuses(store)
 				if err != nil {
 					return err
 				}
 				for _, sum := range now {
-					if was, ok := statuses[sum.SessionID]; !ok || was != sum.Status {
+					if was, ok := statuses[sum.SessionID]; !ok || was != stateOf(sum) {
 						s.opts.OnSession(sum)
 					}
 				}
@@ -180,22 +189,52 @@ func (s *server) tellTalk(store *cosl.Store, last uint64) (uint64, error) {
 	return last, nil
 }
 
-// sessionStatuses are the replica's Sessions, as `session list` reads them.
-func sessionStatuses(store *cosl.Store) ([]session.Summary, error) {
-	rows, err := store.Log(cosl.Query{MsgTypes: signreq.LookupMsgTypes})
+// sessionStatuses are the replica's Sessions, as `session list` reads them
+// without AcceptedHere.
+func (s *server) sessionStatuses(store *cosl.Store) ([]session.Summary, error) {
+	rows, err := session.ReadRows(store, signreq.LookupMsgTypes)
 	if err != nil {
 		return nil, err
 	}
-	return session.List(rows, SignInfoOf(rows))
+	opts := []session.ReadOption{SignInfoOf(rows)}
+	if rec, ok := s.slot.Current(); ok {
+		opts = append(opts, session.WithRoster(rec.Roster()))
+	}
+	return session.List(rows, opts...)
 }
 
-// byID is each Session's status by its id.
-func byID(list []session.Summary) map[string]string {
-	out := make(map[string]string, len(list))
+// sessionState is what OnSession tells of a Session: its status, and how
+// many Nodes run it.
+type sessionState struct {
+	status  string
+	running int
+	n       uint32
+	keygen  bool
+}
+
+func stateOf(sum session.Summary) sessionState {
+	return sessionState{status: sum.Status, running: len(sum.RunningOn), n: sum.N, keygen: sum.SignRequest == ""}
+}
+
+// byID is each Session's state by its id.
+func byID(list []session.Summary) map[string]sessionState {
+	out := make(map[string]sessionState, len(list))
 	for _, sum := range list {
-		out[sum.SessionID] = sum.Status
+		out[sum.SessionID] = stateOf(sum)
 	}
 	return out
+}
+
+// notYetRunning reports whether an open keygen Session waits on a Node's
+// first round, which a round row can tell. A signing Session's rounds,
+// which never come from all n, wake nothing.
+func notYetRunning(statuses map[string]sessionState) bool {
+	for _, st := range statuses {
+		if st.keygen && st.status == session.Open && st.running < int(st.n) {
+			return true
+		}
+	}
+	return false
 }
 
 // SignInfoOf lets a reader of rows, which hold signreq.LookupMsgTypes,

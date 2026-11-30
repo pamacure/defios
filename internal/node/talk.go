@@ -251,7 +251,11 @@ func (h *Host) Conversations(ctx context.Context, groupAlias string) (Conversati
 			return Conversations{}, err
 		}
 	}
-	sessions, err := session.List(rows, serve.SignInfoOf(rows))
+	srows, err := session.ReadRows(store, signreq.LookupMsgTypes)
+	if err != nil {
+		return Conversations{}, err
+	}
+	sessions, err := session.List(srows, h.sessionOptions(ctx, groupAlias, srows)...)
 	if err != nil {
 		return Conversations{}, err
 	}

@@ -175,7 +175,7 @@ func runSessionList(g *globals) error {
 	}
 	p := g.out()
 	for _, s := range list {
-		fmt.Fprintf(g.app.Stdout, "%s  %s  %s  t=%d n=%d%s\n", p.primary(s.SessionID), p.status(s.Status), s.Curve, s.T, s.N, proposedSuffix(p, s))
+		fmt.Fprintf(g.app.Stdout, "%s  %s  %s  t=%d n=%d%s%s\n", p.primary(s.SessionID), p.status(s.Status), s.Curve, s.T, s.N, proposedSuffix(p, s), progressSuffix(p, s))
 	}
 	return nil
 }
@@ -204,8 +204,22 @@ func runSessionInspect(g *globals, hexID string) error {
 	if detail.ProposedNetworkType != "" {
 		fmt.Fprintf(g.app.Stdout, "proposed_network_type %s\n", detail.ProposedNetworkType)
 	}
+	fmt.Fprintf(g.app.Stdout, "started_by %s\n", p.primary(nodeName(detail.StartedBy)))
+	if detail.AcceptedHere != nil {
+		fmt.Fprintf(g.app.Stdout, "accepted_here %s\n", p.yesNo(*detail.AcceptedHere))
+	}
 	if detail.Reason != "" {
 		fmt.Fprintf(g.app.Stdout, "reason %s\n", detail.Reason)
+	}
+	if len(detail.RunningOn) > 0 {
+		fmt.Fprintf(g.app.Stdout, "running_on\n")
+		for _, n := range detail.RunningOn {
+			if n.DisplayName != "" {
+				fmt.Fprintf(g.app.Stdout, "  %s %s\n", n.NodeID, n.DisplayName)
+			} else {
+				fmt.Fprintf(g.app.Stdout, "  %s\n", n.NodeID)
+			}
+		}
 	}
 	fmt.Fprintf(g.app.Stdout, "participants\n")
 	for _, part := range detail.Participants {
@@ -246,6 +260,39 @@ func proposedSuffix(p palette, s session.Summary) string {
 		out += "  proposed_network_type=" + s.ProposedNetworkType
 	}
 	return out
+}
+
+// progressSuffix ends a one-line Session with who started it, whether this
+// Node accepted it and which Nodes run it, while open, and why it was
+// aborted (ADR 0049). The reason, free text, comes last.
+func progressSuffix(p palette, s session.Summary) string {
+	out := "  started_by=" + p.primary(nodeName(s.StartedBy))
+	if s.AcceptedHere != nil {
+		out += "  accepted_here=" + p.yesNo(*s.AcceptedHere)
+	}
+	if len(s.RunningOn) > 0 {
+		names := make([]string, len(s.RunningOn))
+		for i, n := range s.RunningOn {
+			names[i] = nodeName(n)
+		}
+		out += "  running_on=" + strings.Join(names, ",")
+	}
+	if s.Reason != "" {
+		out += "  reason=" + s.Reason
+	}
+	return out
+}
+
+// nodeName is a Node's display name, or its ID's first 8 hex when the
+// reader has no Roster to name it by.
+func nodeName(n session.NodeRef) string {
+	if n.DisplayName != "" {
+		return n.DisplayName
+	}
+	if len(n.NodeID) > 8 {
+		return n.NodeID[:8]
+	}
+	return n.NodeID
 }
 
 func parseSessionID(s string) (session.ID, error) {

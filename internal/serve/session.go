@@ -62,6 +62,18 @@ func (s *server) sessionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/key/aliases/waiting", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, s.waitingKeyAliases())
 	})
+	mux.HandleFunc("GET /v1/session/accepted", func(w http.ResponseWriter, _ *http.Request) {
+		ids, err := s.sessionsAccepted()
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out := make([]string, len(ids))
+		for i, id := range ids {
+			out[i] = id.String()
+		}
+		writeJSON(w, out)
+	})
 	mux.HandleFunc("POST /v1/session/start", func(w http.ResponseWriter, r *http.Request) {
 		var req sessionStartRequest
 		if !s.readLocal(w, r, &req) {
@@ -190,6 +202,15 @@ func (s *server) sessionAccept(ctx context.Context, id session.ID, alias string)
 	return s.accept(ctx, svc, id, alias)
 }
 
+// sessionsAccepted are the open keygen Sessions this Node has accepted.
+func (s *server) sessionsAccepted() ([]session.ID, error) {
+	svc := s.sessionLayer()
+	if svc == nil {
+		return nil, ErrNoReplica
+	}
+	return svc.AcceptedHere()
+}
+
 // sessionAbort appends session.abort for id.
 func (s *server) sessionAbort(ctx context.Context, id session.ID, reason string) error {
 	svc := s.sessionLayer()
@@ -300,6 +321,24 @@ func (c Client) SessionAccept(ctx context.Context, id session.ID, alias string) 
 	return c.do(ctx, "/v1/session/accept", sessionAcceptRequest{SessionID: id.String(), Alias: alias}, &sessionAck{})
 }
 
+// SessionsAccepted are the open keygen Sessions this Node has given its
+// local accept, which never reaches the log (ADR 0049).
+func (c Client) SessionsAccepted(ctx context.Context) ([]session.ID, error) {
+	var hexIDs []string
+	if err := c.do(ctx, "/v1/session/accepted", nil, &hexIDs); err != nil {
+		return nil, err
+	}
+	out := make([]session.ID, 0, len(hexIDs))
+	for _, h := range hexIDs {
+		id, err := session.ParseID(h)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
 // SessionAbort is `session abort`.
 func (c Client) SessionAbort(ctx context.Context, id session.ID, reason string) error {
 	return c.do(ctx, "/v1/session/abort", sessionIDRequest{SessionID: id.String(), Reason: reason}, &sessionAck{})
@@ -338,6 +377,11 @@ func (r *Running) SessionAccept(ctx context.Context, id session.ID, alias string
 		return err
 	}
 	return r.s.sessionAccept(ctx, id, alias)
+}
+
+// SessionsAccepted is Client.SessionsAccepted in this process.
+func (r *Running) SessionsAccepted(context.Context) ([]session.ID, error) {
+	return r.s.sessionsAccepted()
 }
 
 // SessionAbort is Client.SessionAbort in this process.

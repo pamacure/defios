@@ -463,7 +463,40 @@ func (s *Service) Start(ctx context.Context, curve string, t int, alias, network
 		s.forget(id)
 		return Summary{}, err
 	}
-	return Summary{SessionID: id.String(), Status: Open, Curve: curve, T: uint32(t), N: uint32(len(nodes)), ProposedAlias: alias, ProposedNetworkType: networkType}, nil
+	started := reading{roster: &s.cfg.Roster}.ref(s.cfg.Node.NodeID)
+	accepted := true
+	return Summary{
+		SessionID: id.String(), Status: Open, Curve: curve, T: uint32(t), N: uint32(len(nodes)), ProposedAlias: alias, ProposedNetworkType: networkType,
+		StartedBy: started, AcceptedHere: &accepted,
+	}, nil
+}
+
+// AcceptedHere are the open keygen Sessions this Node has given its local
+// accept: those it started, and those accepted since. It reads no round
+// traffic.
+func (s *Service) AcceptedHere() ([]ID, error) {
+	rows, err := s.cfg.Store.Log(cosl.Query{MsgTypes: []uint32{cosl.TypeSessionStart, cosl.TypeSessionAbort, cosl.TypeSessionComplete}})
+	if err != nil {
+		return nil, err
+	}
+	recs, err := parse(rows, nil)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []ID{}
+	for _, r := range recs {
+		if r.isSign || r.status != Open {
+			continue
+		}
+		_, pending := s.pending[r.id]
+		_, onDisk := s.onDisk[r.id]
+		if pending || onDisk || r.sender == s.cfg.Node.NodeID {
+			out = append(out, r.id)
+		}
+	}
+	return out, nil
 }
 
 // Accept is this Node's local engine gate for a Session it did not start.
