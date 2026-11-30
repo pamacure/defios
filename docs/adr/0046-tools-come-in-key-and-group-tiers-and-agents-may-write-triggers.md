@@ -21,7 +21,8 @@ change Triggers, and no agent in Group-level talk can sign.** This amends
   - Key Tools: `sign_list`, `sign_inspect`, `sign_propose`, `sign_accept`,
     `sign_refuse`, `network_fill`, `network_balance` and `key_address`
     (ADR 0051).
-  - Group Tools: the Trigger-config Tools, `job_runs` and `key_list`.
+  - Group Tools: the Trigger-config Tools, `job_runs` and `key_list`
+    (`key_list` is untiered since ADR 0052).
   - The `talk_` Tools, Skills and MCP Servers have no tier.
 
   A profile that grants Tools of both tiers is refused when saved, by the

@@ -50,10 +50,14 @@ func TestAProfilesTierComesFromItsTools(t *testing.T) {
 	if config.ToolTier("network_list") != config.TierNone {
 		t.Fatal("network_list is tiered")
 	}
-	// key_list is a Group Tool: a name's prefix is not its tier. So are
-	// the keygen Session Tools, so no signer may start or accept a Key
-	// (ADR 0049).
-	for _, tool := range []string{"job_runs", "key_list", "session_start", "session_accept", "session_abort", "session_list"} {
+	// key_list reads only the Group's Keys and who is included where, so
+	// goes anywhere: a signer may find another Key's address (ADR 0052).
+	if config.ToolTier("key_list") != config.TierNone {
+		t.Fatal("key_list is tiered")
+	}
+	// The keygen Session Tools are Group Tools, so no signer may start or
+	// accept a Key (ADR 0049).
+	for _, tool := range []string{"job_runs", "session_start", "session_accept", "session_abort", "session_list"} {
 		if config.ToolTier(tool) != config.TierGroup {
 			t.Fatalf("%s is not a Group Tool", tool)
 		}

@@ -105,7 +105,7 @@ A Tool that acts on one Key, such as `sign_accept`, `network_fill` or `network_b
 _Avoid_: sign tool (they are not all signing), conversation tool
 
 **Group Tool**:
-A Tool that acts on the Group as a whole, such as `job_add` or `hook_edit`, which write this Node's Triggers and Jobs, `profile_add`, which writes an Agent Profile that nothing includes yet, or `session_start`, which starts a keygen Session. An Agent Profile granted one is includable only in Group-level talk, never in a Key's Conversation, and may grant no Key Tool. Tools of neither kind, such as the `talk_` Tools, `group_inspect` and `network_list`, go anywhere.
+A Tool that acts on the Group as a whole, such as `job_add` or `hook_edit`, which write this Node's Triggers and Jobs, `profile_add`, which writes an Agent Profile that nothing includes yet, or `session_start`, which starts a keygen Session. An Agent Profile granted one is includable only in Group-level talk, never in a Key's Conversation, and may grant no Key Tool. Tools of neither kind, such as the `talk_` Tools, `group_inspect`, `network_list` and `key_list`, go anywhere.
 _Avoid_: admin tool, config tool, trigger tool
 
 **Plugin**:

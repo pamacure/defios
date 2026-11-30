@@ -25,9 +25,9 @@ const (
 var KeyTools = []string{ToolSignList, ToolSignInspect, ToolSignPropose, ToolSignAccept, ToolSignRefuse, ToolNetworkFill, ToolNetworkBalance, ToolKeyAddress}
 
 // GroupTools act on the Group as a whole. The talk_ Tools, group_inspect,
-// network_list and skill_load, in neither list, have no tier.
+// network_list, key_list and skill_load, in neither list, have no tier.
 var GroupTools = []string{ToolJobList, ToolJobAdd, ToolJobEdit, ToolJobDelete, ToolHookList, ToolHookAdd, ToolHookEdit, ToolHookDelete,
-	ToolScheduleList, ToolScheduleAdd, ToolScheduleEdit, ToolScheduleDelete, ToolJobRuns, ToolKeyList,
+	ToolScheduleList, ToolScheduleAdd, ToolScheduleEdit, ToolScheduleDelete, ToolJobRuns,
 	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete, ToolProviderList, ToolProviderModels, ToolPluginList, ToolSecretList,
 	ToolSessionStart, ToolSessionAccept, ToolSessionAbort, ToolSessionList}
 

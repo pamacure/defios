@@ -113,7 +113,8 @@ const (
 	ToolScheduleAdd    = "schedule_add"
 	ToolScheduleEdit   = "schedule_edit"
 	ToolScheduleDelete = "schedule_delete"
-	// The Group's Job Runs (ADR 0040) and its Keys (ADR 0046).
+	// The Group's Job Runs (ADR 0040) and its Keys (ADR 0046), the latter
+	// untiered (ADR 0052).
 	ToolJobRuns = "job_runs"
 	ToolKeyList = "key_list"
 	// The Agent Profile Tools (ADR 0048).

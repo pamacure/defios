@@ -105,14 +105,16 @@ type keyListEntry struct {
 // curve, public key, Network type, its addresses on the Node's Networks of
 // that type, the same key_address gives in its Conversation, and the
 // Handles its own Conversation includes, never the Group's; and the
-// Handles Group-level talk includes (ADR 0046).
+// Handles Group-level talk includes (ADR 0046). Untiered, it is granted
+// beside a Key Tool and gives the same in a Key's Conversation, so a
+// signer finds another Key's address (ADR 0052).
 func TestKeyListGivesEachKeyAndWhoIsIncluded(t *testing.T) {
 	a, b, gid, provider := agentPair(t, "auditor", "builder")
 	path := a.paths.GroupConfigFile(group.ImplicitAlias)
 	writeConfig(t, path, strings.Replace(readFile(t, path), `profiles = ["auditor", "builder"]`, `profiles = ["builder"]`, 1)+
 		"\n[networks.eth]\ntype = \"ethereum\"\nchain_id = 1\nrpc_urls = [\""+fakeEth(t)+"\"]\n\n[networks.btc]\ntype = \"bitcoin\"\nnetwork = \"mainnet\"\n")
 	grantTools(t, a, "builder", `["talk_write", "key_list"]`)
-	grantTools(t, a, "auditor", `["talk_write", "key_address"]`)
+	grantTools(t, a, "auditor", `["talk_write", "key_address", "key_list"]`)
 	eth := mintPublicKey(t, a, b, gid, generator)
 	waitWorkspace(t, a, eth)
 	includeIn(t, a, eth, "auditor")
@@ -155,12 +157,17 @@ func TestKeyListGivesEachKeyAndWhoIsIncluded(t *testing.T) {
 		t.Errorf("key_list {all: true} answered %s", got[1])
 	}
 
-	// key_address in the Ethereum Key's Conversation gives the same.
+	// key_address in the Ethereum Key's Conversation gives the same, and
+	// key_list there gives the whole Group's, the Bitcoin Key's included.
 	before := len(provider.seen())
 	provider.set(func(n int, w http.ResponseWriter, _ *http.Request) {
 		streamParts(w)
-		if n == before+1 {
+		switch n {
+		case before + 1:
 			endCall(w, "key_address", `{}`)
+			return
+		case before + 2:
+			endCall(w, "key_list", `{}`)
 			return
 		}
 		endTalkWrite(w, "noted")
@@ -175,5 +182,8 @@ func TestKeyListGivesEachKeyAndWhoIsIncluded(t *testing.T) {
 	}
 	if fmt.Sprint(addr.Networks) != fmt.Sprint(e.Networks) || len(e.Networks) != 1 || addr.Key != e.Key {
 		t.Errorf("key_address gives %s, key_list %s", addr.Networks, e.Networks)
+	}
+	if here := toolText(t, lastTurn(provider.seen()[before+2])); here != toolText(t, got[0]) {
+		t.Errorf("key_list in a Key's Conversation gives %s; in Group-level talk %s", here, toolText(t, got[0]))
 	}
 }
