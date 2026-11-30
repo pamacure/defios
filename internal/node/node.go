@@ -332,6 +332,9 @@ type Event struct {
 	// HookRun is a Hook of this Node's firing on a Sign Request, and each
 	// of its Jobs starting and ending.
 	HookRun *HookRunEvent
+	// Attach is an Attach's new state; only an Attached's Subscribe
+	// carries it.
+	Attach *AttachEvent
 }
 
 // MessageEvent is a committed message and where.
@@ -416,6 +419,10 @@ type Options struct {
 	// to end the Attaches a revoke took away (ADR 0050); zero is a second.
 	// Each call over an Attach checks its grant besides.
 	AttachRecheck time.Duration
+	// AttachRetry is how long an Attach this Node opened waits before it
+	// first redials a Node it lost; each failure doubles the wait, up to
+	// 32 times it. Zero is a second.
+	AttachRetry time.Duration
 }
 
 // Sessions is how a Node runs Sessions.
@@ -443,6 +450,10 @@ type Host struct {
 	status     Status
 	subs       map[*subscriber]struct{}
 
+	// attaches are the Attaches this Node opened (ADR 0050), suspended
+	// while it does not serve their Group.
+	attaches map[*Attached]struct{}
+
 	// readMu serializes MarkRead, so a mark only moves forward.
 	readMu sync.Mutex
 }
@@ -452,6 +463,7 @@ var _ Node = (*Host)(nil)
 // serving is one Unlock's serve and what it holds.
 type serving struct {
 	group      string
+	self       *identity.Node // unlocked: an Attach signs with its auth key
 	run        *serve.Running
 	cancel     context.CancelFunc
 	done       chan struct{} // closed once the serve stopped and released all
@@ -494,7 +506,10 @@ func Open(p nodedir.Paths, o Options) (*Host, error) {
 	if o.AttachRecheck <= 0 {
 		o.AttachRecheck = time.Second
 	}
-	return &Host{p: p, o: o, pub: pub, subs: map[*subscriber]struct{}{}}, nil
+	if o.AttachRetry <= 0 {
+		o.AttachRetry = time.Second
+	}
+	return &Host{p: p, o: o, pub: pub, subs: map[*subscriber]struct{}{}, attaches: map[*Attached]struct{}{}}, nil
 }
 
 func tssSessions(self identity.ID) (Sessions, error) {
@@ -595,9 +610,10 @@ func (h *Host) unlock(passphrase, group string) error {
 		return err
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.cur, h.passphrase = sv, passphrase
 	h.setStatus(Status{Group: group, Serving: true})
+	h.mu.Unlock()
+	h.resumeAttaches(group)
 	return nil
 }
 
@@ -737,7 +753,7 @@ func (h *Host) start(passphrase, alias string) (*serving, error) {
 		cancel()
 		return nil, err
 	}
-	sv := &serving{group: alias, run: run, cancel: cancel, done: make(chan struct{})}
+	sv := &serving{group: alias, self: self, run: run, cancel: cancel, done: make(chan struct{})}
 	release = nil // the serving goroutine releases the Vault now
 	go h.watch(sv, ctx, unlockVault)
 	return sv, nil
@@ -771,10 +787,14 @@ func (h *Host) watch(sv *serving, ctx context.Context, unlockVault func()) {
 	sv.cancel()
 	unlockVault()
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.cur == sv { // not Lock's doing
+	own := h.cur == sv // not Lock's doing
+	if own {
 		h.cur, h.passphrase = nil, ""
 		h.setStatus(Status{Err: sv.run.Wait()})
+	}
+	h.mu.Unlock()
+	if own {
+		h.suspendAttaches()
 	}
 }
 
@@ -857,6 +877,7 @@ func (h *Host) lock() error {
 	if sv == nil {
 		return nil
 	}
+	h.suspendAttaches() // while the tailnet they ride is up to say so
 	sv.cancel()
 	<-sv.done
 	h.mu.Lock()

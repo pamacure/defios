@@ -37,19 +37,25 @@ func (s *subscriber) pop() (Event, bool) {
 // Subscribe implements Node.
 func (h *Host) Subscribe(ctx context.Context) <-chan Event {
 	s := &subscriber{wake: make(chan struct{}, 1)}
-	out := make(chan Event)
 	h.mu.Lock()
 	st := h.status.clone()
 	s.push(Event{Status: &st})
 	h.subs[s] = struct{}{}
 	h.mu.Unlock()
+	return s.deliver(ctx, nil, func() {
+		h.mu.Lock()
+		delete(h.subs, s)
+		h.mu.Unlock()
+	})
+}
+
+// deliver hands s's events to the channel it returns, in order, until ctx
+// is done or done closes, when it calls leave and closes the channel.
+func (s *subscriber) deliver(ctx context.Context, done <-chan struct{}, leave func()) <-chan Event {
+	out := make(chan Event)
 	go func() {
 		defer close(out)
-		defer func() {
-			h.mu.Lock()
-			delete(h.subs, s)
-			h.mu.Unlock()
-		}()
+		defer leave()
 		for {
 			ev, ok := s.pop()
 			if !ok {
@@ -58,11 +64,15 @@ func (h *Host) Subscribe(ctx context.Context) <-chan Event {
 					continue
 				case <-ctx.Done():
 					return
+				case <-done:
+					return
 				}
 			}
 			select {
 			case out <- ev:
 			case <-ctx.Done():
+				return
+			case <-done:
 				return
 			}
 		}

@@ -76,7 +76,13 @@ granted, but not their passphrases, secret values or Backups.
     forgetting them.
   - An Attach that drops shows as unreachable and retries with backoff.
     Writes through it fail rather than queue on the desktop; the target has
-    its own Outbox.
+    its own Outbox. A Subscribe outlives the drop and tells each change of
+    the Attach's state, with the host's refusal when a redial is turned
+    away. A Follow ends with the drop, and the front end follows again
+    once the Attach is back.
+  - A suspended Attach closes its connection as a Detach does, so the
+    host logs it as `detached`. The host cannot tell the two apart, and
+    nothing it does depends on it.
   - Only the hosted Node raises OS notifications. Attached Nodes show an
     indicator inside the app.
 - **No version negotiation.** The handshake carries a protocol version and

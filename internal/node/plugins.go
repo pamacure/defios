@@ -84,14 +84,15 @@ type PluginStage struct {
 	Diff      string
 	DiffWhole bool
 
-	s *plugin.Staged
+	commit func() error
+	close  func()
 }
 
 // Commit installs the staged Plugin, in place of any it updates.
-func (s *PluginStage) Commit() error { return s.s.Commit() }
+func (s *PluginStage) Commit() error { return s.commit() }
 
 // Close drops whatever of the stage is left.
-func (s *PluginStage) Close() { s.s.Close() }
+func (s *PluginStage) Close() { s.close() }
 
 // Plugins is every Plugin this Node has: the built-ins, then those
 // installed, then each pinned and Missing. None needs serve.
@@ -176,7 +177,7 @@ func (h *Host) pluginGrants(name string) ([]PluginGrant, error) {
 
 func stageOf(s *plugin.Staged) *PluginStage {
 	return &PluginStage{Plugin: pluginOf(s.Plugin, s.Entry), Entry: pinOf(s.Entry), Was: pinOf(s.Was),
-		UpToDate: s.UpToDate, Diff: s.Diff, DiffWhole: s.DiffWhole, s: s}
+		UpToDate: s.UpToDate, Diff: s.Diff, DiffWhole: s.DiffWhole, commit: s.Commit, close: s.Close}
 }
 
 func pinOf(e plugin.LockEntry) PluginPin {

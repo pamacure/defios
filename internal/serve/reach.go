@@ -3,7 +3,9 @@ package serve
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -140,4 +142,37 @@ func sameKeys(pinned, found group.RosterNode) bool {
 func tailnetName(dnsName string) string {
 	name, _, _ := strings.Cut(dnsName, ".")
 	return name
+}
+
+// DialServing reaches port on the Roster Node id of this serve's valid
+// Group, at the machine where it serves this Group now (ADR 0047): the
+// same Node serving another of its Groups is not reached. It fails with
+// ErrUnreachable when no such machine answers, and ErrNoReplica while
+// the Group is not valid.
+func (r *Running) DialServing(ctx context.Context, id identity.ID, port int) (net.Conn, error) {
+	s := r.s
+	rec, ok := s.slot.Current()
+	if !ok || rec.Status() != group.Valid {
+		return nil, ErrNoReplica
+	}
+	if err := r.tailnet(); err != nil {
+		return nil, err
+	}
+	roster := rec.Roster()
+	found, err := s.discoverPeers(ctx, func(string, ...any) {}, true)
+	if err != nil {
+		return nil, err
+	}
+	var last error = ErrUnreachable
+	for _, d := range found {
+		if d.NodeID != id || !d.in(roster) {
+			continue
+		}
+		conn, err := s.opts.Tailnet.Dial(ctx, "tcp", net.JoinHostPort(d.peer.IP, strconv.Itoa(port)))
+		if err == nil {
+			return conn, nil
+		}
+		last = fmt.Errorf("%w: %v", ErrUnreachable, err)
+	}
+	return nil, last
 }

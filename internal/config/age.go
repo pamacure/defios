@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
@@ -60,4 +61,22 @@ func (a *Age) UnmarshalText(b []byte) error {
 	}
 	*a = v
 	return nil
+}
+
+// MarshalJSON writes a as MarshalText does, "0s" for zero.
+func (a Age) MarshalJSON() ([]byte, error) { return json.Marshal(a.String()) }
+
+// UnmarshalJSON reads an Age as UnmarshalText does, and also "0s" as zero,
+// which UnmarshalText refuses. config.toml omits a zero Age, but JSON
+// writes it, so it must read it back.
+func (a *Age) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	if s == Age(0).String() {
+		*a = 0
+		return nil
+	}
+	return a.UnmarshalText([]byte(s))
 }

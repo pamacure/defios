@@ -475,6 +475,9 @@ var attachSentinels = []struct {
 	{"bad_passphrase", vault.ErrBadPassphrase},
 	{"vault_busy", vault.ErrBusy},
 	{"stream_ended", serve.ErrStreamEnded},
+	{"already_defined", ErrAlreadyDefined},
+	{"not_defined", ErrNotDefined},
+	{"no_job", ErrNoJob},
 }
 
 // Typed errors whose fields cross an Attach as the error's Detail.
@@ -486,11 +489,65 @@ var attachTyped = []struct {
 	{"no_replica", func() error { return &NoReplicaError{} }},
 	{"livery_taken", func() error { return &LiveryTakenError{} }},
 	{"no_headscale_url", func() error { return &NoHeadscaleURLError{} }},
+	{"key_alias_taken", func() error { return &KeyAliasTakenError{} }},
+	{"profile_included", func() error { return &ProfileIncludedError{} }},
+	{"job_not_included", func() error { return &JobNotIncludedError{} }},
+	{"misplaced", func() error { return &MisplacedError{} }},
+	{"plugin_granted", func() error { return &PluginGrantedError{} }},
+	{"chain_not_found", func() error { return &ChainNotFoundError{} }},
+}
+
+// Typed errors that wrap another error, which crosses as their message:
+// encode gives the Detail of their other fields, decode the error back.
+var attachWrapping = []struct {
+	code   string
+	encode func(error) (json.RawMessage, bool)
+	decode func(msg string, detail json.RawMessage) error
+}{
+	{"invalid",
+		func(err error) (json.RawMessage, bool) {
+			var e *InvalidError
+			if !errors.As(err, &e) {
+				return nil, false
+			}
+			raw, _ := json.Marshal(e.Field)
+			return raw, true
+		},
+		func(msg string, detail json.RawMessage) error {
+			e := &InvalidError{Err: errors.New(msg)}
+			json.Unmarshal(detail, &e.Field)
+			return e
+		}},
+	{"config",
+		func(err error) (json.RawMessage, bool) {
+			var e *ConfigError
+			return nil, errors.As(err, &e)
+		},
+		func(msg string, _ json.RawMessage) error { return &ConfigError{Err: errors.New(msg)} }},
+	{"nodes_unreachable",
+		func(err error) (json.RawMessage, bool) {
+			var e *NodesUnreachableError
+			if !errors.As(err, &e) {
+				return nil, false
+			}
+			raw, _ := json.Marshal(e.Nodes)
+			return raw, true
+		},
+		func(msg string, detail json.RawMessage) error {
+			e := &NodesUnreachableError{Err: errors.New(msg)}
+			json.Unmarshal(detail, &e.Nodes)
+			return e
+		}},
 }
 
 // EncodeAttachError is err as it crosses an Attach: under the code of the
 // typed error it is, if any, so DecodeAttachError gives that error back.
 func EncodeAttachError(err error) *attach.WireError {
+	for _, t := range attachWrapping {
+		if detail, ok := t.encode(err); ok {
+			return &attach.WireError{Code: t.code, Message: err.Error(), Detail: detail}
+		}
+	}
 	for _, t := range attachTyped {
 		target := reflect.New(reflect.TypeOf(t.zero()))
 		if errors.As(err, target.Interface()) {
@@ -511,6 +568,11 @@ func EncodeAttachError(err error) *attach.WireError {
 // DecodeAttachError is the error w stands for, as EncodeAttachError put
 // it on the wire.
 func DecodeAttachError(w *attach.WireError) error {
+	for _, t := range attachWrapping {
+		if t.code == w.Code {
+			return t.decode(w.Message, w.Detail)
+		}
+	}
 	for _, t := range attachTyped {
 		if t.code == w.Code {
 			e := t.zero()
