@@ -465,7 +465,7 @@ function toolPicker(o, all, toggle) {
         ? [o.Handle, tools.filter((t) => !o.Tools.includes(t)), true]
         : [o.Handle, on, false]) });
     box.indeterminate = on.length > 0 && on.length < tools.length;
-    return h("label", { class: "check allof" }, box, h("span", {}, "All ", h("code", {}, `${f}_*`)));
+    return h("label", { class: "check allof" }, box, h("span", {}, `All ${f[0].toUpperCase()}${f.slice(1)} Tools`));
   };
   render();
   return el;
