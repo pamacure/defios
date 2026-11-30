@@ -1,7 +1,8 @@
 // Package attachgrant reads a Node's Attach grants (ADR 0050): for each of
 // its Groups, the Node IDs of that Group's Roster it lets Attach to it.
 //
-// It only reads them. Only `defios attach grant|revoke` writes them, from
+// It only reads them; a serve rereads them to end the Attaches a revoke
+// takes away. Only `defios attach grant|revoke` writes them, from
 // internal/cli, which serve cannot import, so nothing a front end reaches,
 // over an Attach or not, holds a way to write one.
 package attachgrant
@@ -53,35 +54,6 @@ func List(p nodedir.Paths, alias string) ([]identity.ID, error) {
 func Granted(p nodedir.Paths, alias string, node identity.ID) (bool, error) {
 	ids, err := List(p, alias)
 	return slices.Contains(ids, node), err
-}
-
-// Watcher tells a running serve when Group alias's grants change, so it can
-// end an Attach whose grant was revoked.
-type Watcher struct {
-	p     nodedir.Paths
-	alias string
-	last  []identity.ID
-}
-
-// NewWatcher watches Group alias's grants as they now stand.
-func NewWatcher(p nodedir.Paths, alias string) (*Watcher, error) {
-	ids, err := List(p, alias)
-	return &Watcher{p: p, alias: alias, last: ids}, err
-}
-
-// Changed rereads the grants and reports whether they differ from when it
-// last looked, with what they now are. A file that does not read is an
-// error, and the grants it last read stay as the ones to compare against.
-func (w *Watcher) Changed() ([]identity.ID, bool, error) {
-	ids, err := List(w.p, w.alias)
-	if err != nil {
-		return w.last, false, err
-	}
-	if slices.Equal(ids, w.last) {
-		return ids, false, nil
-	}
-	w.last = ids
-	return ids, true, nil
 }
 
 // SortIDs sorts ids as raw bytes, the order List gives.

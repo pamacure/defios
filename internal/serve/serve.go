@@ -34,6 +34,9 @@ const (
 	RaftPort      = raftx.RaftPort
 	ForwardPort   = raftx.ForwardPort
 	FormationPort = 4634
+	// AttachPort is the control port an Attach drives a Node over (ADR
+	// 0050). Options.Attach serves it.
+	AttachPort = 4635
 )
 
 // ErrAlreadyRunning means another serve has the socket bound.
@@ -137,6 +140,10 @@ type Options struct {
 	// SecretNames are the served Group's Secret names as secret_list reads
 	// them (ADR 0048), never a value or its source; nil, and it refuses.
 	SecretNames func(context.Context) ([]string, error)
+	// Attach serves the Attach control port (ADR 0050) on l, a listener on
+	// the tailnet only, until ctx ends as this serve stops; l is closed
+	// then. nil, and the port is not bound.
+	Attach func(ctx context.Context, l net.Listener)
 }
 
 // Run binds the socket and answers the local API at once, then joins the
@@ -233,6 +240,25 @@ func (s *server) serve(ctx context.Context, localSrv *http.Server, errc chan err
 	defer formation.Close()
 	formationSrv := &http.Server{Handler: s.formationHandler()}
 	go func() { errc <- formationSrv.Serve(formation) }()
+	if o.Attach != nil {
+		attach, err := o.Tailnet.Listen("tcp", fmt.Sprintf(":%d", AttachPort))
+		if err != nil {
+			formationSrv.Close()
+			localSrv.Close()
+			return fmt.Errorf("serve: attach listener: %w", err)
+		}
+		attachCtx, stopAttach := context.WithCancel(ctx)
+		attachDone := make(chan struct{})
+		go func() {
+			defer close(attachDone)
+			o.Attach(attachCtx, attach)
+		}()
+		defer func() {
+			stopAttach()
+			attach.Close()
+			<-attachDone
+		}()
+	}
 	s.tailnetUp.Store(true)
 	o.Logf("serve: tailnet up; formation HTTP on :%d", FormationPort)
 	s.startReplica() // a valid Group from before this serve started resumes Raft

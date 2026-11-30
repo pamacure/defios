@@ -4,12 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"defios.com/internal/attachgrant"
+	"defios.com/internal/attach"
 	"defios.com/internal/group"
 	"defios.com/internal/identity"
 	"defios.com/internal/nodedir"
@@ -193,37 +192,61 @@ func TestAttachGrantsSurviveBackupAndRestore(t *testing.T) {
 	}
 }
 
-// A serve watching a Group's grants hears each change the CLI makes, and
-// only a change, so it can end the Attaches a revoke takes away (#215).
-func TestAttachGrantWatcherHearsEachGrantAndRevoke(t *testing.T) {
+// attach log reads the host's record of each Attach, newest last, naming
+// each Node from the Roster; --json is JSONL (ADR 0017).
+func TestAttachLogShowsEachAttachAndHowItEnded(t *testing.T) {
 	dir := t.TempDir()
 	mustInit(t, dir)
 	mustGroupNew(t, dir)
 	_, vps := formGroupWithSelf(t, dir, group.ImplicitAlias)
 	p := nodedir.Resolve(nodedir.Lookup{Dir: dir})
-	w, err := attachgrant.NewWatcher(p, group.ImplicitAlias)
-	if err != nil {
+
+	if r := run(t, nil, "", "--dir", dir, "attach", "log", "--json"); r.code != 0 || r.stdout != "" {
+		t.Fatalf("an empty log: exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+	}
+	start := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	for _, e := range []attach.Entry{
+		{NodeID: vps.NodeID.String(), Start: start, End: start.Add(time.Minute), Reason: attach.ReasonDetached},
+		{NodeID: vps.NodeID.String(), Start: start.Add(time.Hour), End: start.Add(time.Hour), Reason: attach.ReasonNotGranted},
+		{NodeID: vps.NodeID.String(), Unverified: true, Start: start.Add(2 * time.Hour), End: start.Add(2 * time.Hour), Reason: attach.ReasonVersion},
+	} {
+		if err := attach.AppendLog(p.AttachLogFile(group.ImplicitAlias), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r := run(t, nil, "", "--dir", dir, "attach", "log", "--json")
+	if r.code != 0 {
+		t.Fatalf("attach log --json: exit %d, stderr %q", r.code, r.stderr)
+	}
+	lines := strings.Split(strings.TrimSpace(r.stdout), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("attach log --json = %q; want three lines", r.stdout)
+	}
+	var row struct {
+		NodeID      string    `json:"node_id"`
+		DisplayName string    `json:"display_name"`
+		Start       time.Time `json:"start"`
+		End         time.Time `json:"end"`
+		Reason      string    `json:"reason"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &row); err != nil {
 		t.Fatal(err)
 	}
-	step := func(name string, args []string, want []identity.ID, changed bool) {
-		t.Helper()
-		if args != nil {
-			if r := run(t, nil, "", append([]string{"--dir", dir, "attach"}, args...)...); r.code != 0 {
-				t.Fatalf("%s: exit %d, stderr %q", name, r.code, r.stderr)
-			}
-		}
-		ids, ch, err := w.Changed()
-		if err != nil || ch != changed || !slices.Equal(ids, want) {
-			t.Fatalf("%s: %v, changed %v, err %v; want %v, changed %v", name, ids, ch, err, want, changed)
-		}
-		granted, err := attachgrant.Granted(p, group.ImplicitAlias, vps.NodeID)
-		if err != nil || granted != (len(want) == 1) {
-			t.Fatalf("%s: Granted = %v, %v", name, granted, err)
-		}
+	if row.NodeID != vps.NodeID.String() || row.DisplayName != "vps" || !row.Start.Equal(start) || !row.End.Equal(start.Add(time.Minute)) || row.Reason != "detached" {
+		t.Fatalf("first row = %+v", row)
 	}
-	step("at start", nil, nil, false)
-	step("grant", []string{"grant", "vps"}, []identity.ID{vps.NodeID}, true)
-	step("grant again", []string{"grant", "vps"}, []identity.ID{vps.NodeID}, false)
-	step("revoke", []string{"revoke", vps.NodeID.String()}, nil, true)
-	step("unchanged", nil, nil, false)
+	// A Node ID that never signed is not given the Roster's name for it.
+	row.DisplayName = "unset"
+	if err := json.Unmarshal([]byte(lines[2]), &row); err != nil || row.DisplayName != "" {
+		t.Fatalf("an unverified row = %s, %v", lines[2], err)
+	}
+
+	r = run(t, nil, "", "--dir", dir, "attach", "log")
+	want := vps.NodeID.String() + "  vps  2026-11-30T12:00:00Z  2026-11-30T12:01:00Z  detached\n" +
+		vps.NodeID.String() + "  vps  2026-11-30T13:00:00Z  2026-11-30T13:00:00Z  not granted\n" +
+		vps.NodeID.String() + "  (claimed, unverified)  2026-11-30T14:00:00Z  2026-11-30T14:00:00Z  version refused\n"
+	if r.code != 0 || r.stdout != want {
+		t.Fatalf("attach log: exit %d, stdout %q, want %q", r.code, r.stdout, want)
+	}
 }

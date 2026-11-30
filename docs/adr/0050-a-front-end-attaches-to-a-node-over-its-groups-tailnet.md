@@ -86,3 +86,15 @@ granted, but not their passphrases, secret values or Backups.
 - **Audit stays off the COSL.** The host logs each Attach (who, when, how it
   ended). The envelope does not mark what was written while attached, because
   it is that Node's own message.
+- **The control port is :4635**, bound only while the Group is served. It
+  refuses every connection until the Group is valid. Calls are `node.Node`
+  methods by name, with JSON arguments and results, in length-prefixed
+  frames. A method with no
+  Attach policy is refused, so a method added to `node.Node` stays off the
+  wire until someone decides about it. Besides the refusals above, `Check`,
+  `Discover` and `CheckPassphraseChange` are refused too. `Groups` lists
+  only the Group of the Attach, and any other alias is an unknown Group.
+- **The attach log is `attach-log.jsonl`** in the Group's data directory.
+  Like Job Runs, it stays out of a Backup. A connection that names another
+  Group is dropped before it says who it is, so the log has no entry for
+  it.

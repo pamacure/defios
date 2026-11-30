@@ -19,6 +19,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -411,6 +412,10 @@ type Options struct {
 	// before Status.MajorityReachable turns false, so a normal election
 	// does not show as disconnected. Zero is 10 seconds.
 	LeaderGrace time.Duration
+	// AttachRecheck is how often a serving Node rereads its Attach grants
+	// to end the Attaches a revoke took away (ADR 0050); zero is a second.
+	// Each call over an Attach checks its grant besides.
+	AttachRecheck time.Duration
 }
 
 // Sessions is how a Node runs Sessions.
@@ -485,6 +490,9 @@ func Open(p nodedir.Paths, o Options) (*Host, error) {
 	o.ConnectInterval = min(o.ConnectInterval, o.StatusInterval)
 	if o.LeaderGrace <= 0 {
 		o.LeaderGrace = 10 * time.Second
+	}
+	if o.AttachRecheck <= 0 {
+		o.AttachRecheck = time.Second
 	}
 	return &Host{p: p, o: o, pub: pub, subs: map[*subscriber]struct{}{}}, nil
 }
@@ -682,6 +690,7 @@ func (h *Host) start(passphrase, alias string) (*serving, error) {
 		Profiles:          h.BuilderProfiles(),
 		Providers:         h.BuilderProviders(alias, held),
 		SecretNames:       h.BuilderSecrets(alias, held),
+		Attach:            func(ctx context.Context, l net.Listener) { h.serveAttaches(ctx, l, alias, self) },
 		OnProposal: func(p group.Proposal) {
 			ev := &Proposal{Group: alias, GroupID: p.GroupID.String(), Initiator: p.Initiator.String()}
 			for _, n := range p.Roster.Nodes() {

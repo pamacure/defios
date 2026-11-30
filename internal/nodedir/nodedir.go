@@ -187,6 +187,13 @@ func (p Paths) JobRunsDir(alias string) string {
 	return filepath.Join(p.GroupDir(alias), "job-runs")
 }
 
+// AttachLogFile is a Group's attach-log.jsonl: each Attach to this Node in
+// that Group, and each one its handshake refused (ADR 0050). This Node's
+// own record, never replicated nor in a Backup.
+func (p Paths) AttachLogFile(alias string) string {
+	return filepath.Join(p.GroupDir(alias), "attach-log.jsonl")
+}
+
 // TsnetDir is a Group's tsnet state, per-Group so one device presents its
 // own tsnet identity on each tailnet.
 func (p Paths) TsnetDir(alias string) string {

@@ -2,9 +2,11 @@ package cli
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"defios.com/internal/attach"
 	"defios.com/internal/attachgrant"
 	"defios.com/internal/identity"
 	"defios.com/internal/nodedir"
@@ -43,7 +45,14 @@ machine you trust with this one: anyone at that Node, unlocked, can drive this N
 		RunE:  func(*cobra.Command, []string) error { return runAttachList(g) },
 	}
 	bindGroupFlag(g, list)
-	root.AddCommand(grant, revoke, list)
+	log := &cobra.Command{
+		Use:   "log",
+		Short: "Show each Attach to this Node in the Group, oldest first: who, when, and how it ended",
+		Args:  cobra.NoArgs,
+		RunE:  func(*cobra.Command, []string) error { return runAttachLog(g) },
+	}
+	bindGroupFlag(g, log)
+	root.AddCommand(grant, revoke, list, log)
 	return root
 }
 
@@ -126,6 +135,52 @@ func runAttachList(g *globals) error {
 	p := g.out()
 	for _, r := range rows {
 		fmt.Fprintf(g.app.Stdout, "%s  %s\n", p.primary(r.NodeID), r.DisplayName)
+	}
+	return nil
+}
+
+// attachLogRow is one Attach as log shows it.
+type attachLogRow struct {
+	NodeID string `json:"node_id"`
+	// DisplayName is the Roster's for NodeID, none when Unverified: a
+	// caller that never signed is not named as the Node it claimed.
+	DisplayName string    `json:"display_name"`
+	Unverified  bool      `json:"unverified,omitempty"`
+	Start       time.Time `json:"start"`
+	End         time.Time `json:"end"`
+	Reason      string    `json:"reason"`
+}
+
+func runAttachLog(g *globals) error {
+	alias, err := g.resolveAlias()
+	if err != nil {
+		return err
+	}
+	entries, err := attach.ReadLog(g.paths().AttachLogFile(alias))
+	if err != nil {
+		return exitOperational(err)
+	}
+	names, err := rosterNames(g.paths(), alias)
+	if err != nil {
+		return err
+	}
+	rows := make([]attachLogRow, len(entries))
+	for i, e := range entries {
+		rows[i] = attachLogRow{NodeID: e.NodeID, Unverified: e.Unverified, Start: e.Start, End: e.End, Reason: e.Reason}
+		if id, err := identity.ParseID(e.NodeID); err == nil && !e.Unverified {
+			rows[i].DisplayName = names[id]
+		}
+	}
+	if g.json {
+		return emitJSONL(g, rows)
+	}
+	p := g.out()
+	for _, r := range rows {
+		name := r.DisplayName
+		if r.Unverified {
+			name = p.dim("(claimed, unverified)")
+		}
+		fmt.Fprintf(g.app.Stdout, "%s  %s  %s  %s  %s\n", p.primary(r.NodeID), name, p.dim(utc(r.Start)), p.dim(utc(r.End)), p.status(r.Reason))
 	}
 	return nil
 }

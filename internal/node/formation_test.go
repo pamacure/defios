@@ -99,8 +99,15 @@ type member struct {
 
 func join(t *testing.T, m *mesh, name string) *member {
 	t.Helper()
+	return joinOpts(t, m, name, node.Options{})
+}
+
+// joinOpts is join with o, on the mesh and refreshing quickly.
+func joinOpts(t *testing.T, m *mesh, name string, o node.Options) *member {
+	t.Helper()
 	p := create(t, name)
-	h, err := node.Open(p, node.Options{NewTailnet: m.tailnet, StatusInterval: 20 * time.Millisecond})
+	o.NewTailnet, o.StatusInterval = m.tailnet, 20*time.Millisecond
+	h, err := node.Open(p, o)
 	if err != nil {
 		t.Fatal(err)
 	}
