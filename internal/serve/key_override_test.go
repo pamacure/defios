@@ -226,7 +226,8 @@ func TestAFailedAcceptHoldsNoAlias(t *testing.T) {
 }
 
 // A signing Session mints no Key, so it has no use for an alias: it would
-// wait forever.
+// wait forever. Nor is it session accept's to take, alias or none: a
+// Node takes its stance on a Sign Request with sign accept.
 func TestASigningSessionTakesNoOverride(t *testing.T) {
 	a, b, gid := idlePair(t)
 	id := session.ID{7}
@@ -244,6 +245,9 @@ func TestASigningSessionTakesNoOverride(t *testing.T) {
 	}
 	if err := b.client().SessionAccept(context.Background(), session.ID{9}, "Vault", ""); !errors.Is(err, session.ErrUnknownSession) {
 		t.Fatalf("alias still held: %v", err)
+	}
+	if err := b.client().SessionAccept(context.Background(), id, "", ""); !errors.Is(err, session.ErrNotKeygen) {
+		t.Fatalf("accept with no alias: err = %v", err)
 	}
 }
 

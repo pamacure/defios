@@ -499,15 +499,10 @@ func (s *Service) AcceptedHere() ([]ID, error) {
 	return out, nil
 }
 
-// Accept is this Node's local engine gate for a Session it did not start.
-// Nothing is written to the COSL.
-func (s *Service) Accept(_ context.Context, id ID) error { return s.accept(id, false) }
-
-// AcceptKeygen is Accept of a Session that must mint a Key, for a caller
-// naming that Key; any other is ErrNotKeygen.
-func (s *Service) AcceptKeygen(_ context.Context, id ID) error { return s.accept(id, true) }
-
-func (s *Service) accept(id ID, keygenOnly bool) error {
+// Accept is this Node's local engine gate for a keygen Session it did not
+// start; a signing Session is ErrNotKeygen, for a Node takes its stance on
+// a Sign Request with AcceptSign. Nothing is written to the COSL.
+func (s *Service) Accept(_ context.Context, id ID) error {
 	recs, err := s.records()
 	if err != nil {
 		return err
@@ -516,7 +511,7 @@ func (s *Service) accept(id ID, keygenOnly bool) error {
 	if r == nil {
 		return ErrUnknownSession
 	}
-	if keygenOnly && r.isSign {
+	if r.isSign {
 		return ErrNotKeygen
 	}
 	if r.status != Open {

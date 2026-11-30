@@ -260,7 +260,7 @@ func (s *server) accept(ctx context.Context, svc *session.Service, id session.ID
 		undo()
 		return err
 	}
-	if err := svc.AcceptKeygen(ctx, id); err != nil {
+	if err := svc.Accept(ctx, id); err != nil {
 		undo()
 		return err
 	}

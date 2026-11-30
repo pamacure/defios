@@ -46,7 +46,7 @@ func sessionCommand(g *globals) *cobra.Command {
 	var ownAlias string
 	accept := &cobra.Command{
 		Use:   "accept <session-id>",
-		Short: "Accept a Session locally so this Node's engine may start (requires serve)",
+		Short: "Accept a keygen Session locally so this Node's engine may start (requires serve)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runSessionAccept(cmd, g, args[0], ownAlias)

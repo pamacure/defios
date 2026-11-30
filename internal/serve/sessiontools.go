@@ -193,13 +193,7 @@ func (s *server) sessionAcceptTool(ctx context.Context, input json.RawMessage) (
 	if err != nil {
 		return "", err
 	}
-	svc := s.sessionLayer()
-	if svc == nil {
-		return "", ErrNoReplica
-	}
-	// AcceptKeygen, not the socket's sessionAccept, which with no alias
-	// would take a signing Session too.
-	if err := svc.AcceptKeygen(ctx, id); err != nil {
+	if err := s.sessionAccept(ctx, id, "", ""); err != nil {
 		return "", toolError(err)
 	}
 	sum, err := s.keygenSession(id.String())
