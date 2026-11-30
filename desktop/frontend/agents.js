@@ -378,26 +378,19 @@ function grant(method, args) {
   act(method, args);
 }
 
-// grants are a profile's Tools, Skills and MCP Servers. A profile grants
-// Tools of one tier at most, Key or Group (ADR 0046), so once one is
-// ticked the other tier's boxes are disabled.
+// grants are a profile's Tools, Skills and MCP Servers; toolPicker lays
+// the Tools out by tier and family.
 function grants(o) {
   const cat = av.Catalog ?? {};
   const union = (listed, granted) => [...new Set([...(listed ?? []), ...(granted ?? [])])].sort();
-  const toggle = (ref, granted, label, desc, barred) => h("div", { class: "grant" },
-    h("label", { class: "check", title: barred ?? "" },
-      h("input", { type: "checkbox", checked: granted, disabled: busy || (!granted && !!barred),
+  const toggle = (ref, granted, label, desc) => h("div", { class: "grant" },
+    h("label", { class: "check" },
+      h("input", { type: "checkbox", checked: granted, disabled: busy,
         onchange: (e) => grant(e.target.checked ? "GrantAgent" : "RevokeAgent", e.target.checked ? [o.Handle, ref, []] : [o.Handle, ref]) }),
       h("span", {}, h("code", {}, label), desc && h("span", { class: "hint" }, desc))));
 
-  const keyTools = cat.KeyTools ?? [], groupTools = cat.GroupTools ?? [];
-  const hasKey = o.Tools.some((t) => keyTools.includes(t)), hasGroup = o.Tools.some((t) => groupTools.includes(t));
-  const barred = (t) => {
-    if (hasGroup && keyTools.includes(t)) return "A Key Tool: it can't be granted with Group Tools, so an agent that changes Triggers never signs.";
-    if (hasKey && groupTools.includes(t)) return "A Group Tool: it can't be granted with Key Tools, so an agent that signs never changes Triggers.";
-    return null;
-  };
-  const tools = union(cat.Tools, o.Tools).map((t) => toggle(t, o.Tools.includes(t), t, barred(t) && "Not with the other tier's Tools.", barred(t)));
+  const allTools = union(cat.Tools, o.Tools);
+  const tools = toolPicker(o, allTools, (t) => toggle(t, o.Tools.includes(t), t));
   const skillDesc = Object.fromEntries((cat.Skills ?? []).map((s) => [s.Ref, s.Description]));
   const skills = union((cat.Skills ?? []).map((s) => s.Ref), o.Skills).map((ref) => toggle(ref, o.Skills.includes(ref), ref, skillDesc[ref] ?? "Its Plugin is not on this device."));
   const servers = new Map((cat.Servers ?? []).map((s) => [s.Ref, s]));
@@ -408,9 +401,74 @@ function grants(o) {
     h("h3", {}, "Grants"),
     h("p", { class: "hint" }, "What it may use. A change applies at once, from its next run."),
     av.CatalogProblem && problemBox({ ...av.CatalogProblem, Message: `This device's Plugins could not be read, so their Skills and MCP Servers may be missing below. ${av.CatalogProblem.Message}` }),
-    fold("Tools", (o.Tools ?? []).length, tools.length, h("div", { class: "grants cols" }, tools)),
+    fold("Tools", (o.Tools ?? []).length, allTools.length, tools),
     fold("Skills", (o.Skills ?? []).length, skills.length, skills.length ? h("div", { class: "grants cols wide" }, skills) : h("p", { class: "placeholder" }, "No Plugin on this device brings a Skill.")),
     fold("MCP Servers", Object.keys(o.MCP ?? {}).length, mcp.length, mcp.length ? h("div", { class: "grants cols servers" }, mcp) : h("p", { class: "placeholder" }, "No Plugin on this device brings an MCP Server.")));
+}
+
+// The tier the Tools picker shows, by profile Handle, while the profile
+// grants no tiered Tool to fix it; and the family tab shown, by Handle
+// and tier.
+const toolTier = new Map();
+const toolTab = new Map();
+
+const TIERS = [["group", "Group", "Changes Triggers, Profiles and the like; included only in Group-level talk."],
+  ["key", "Key", "Signs and fills for one Key; included only in a Key's Conversation."]];
+
+// toolPicker is a profile's Tools by tier and family: a radio picks Group
+// or Key, and tabs, one per family (a Tool's name up to its first _),
+// show that tier's Tools with the untiered ones beside them. A profile
+// grants Tools of one tier at most (ADR 0046), so once it grants one the
+// other tier can't be picked. It redraws itself, keeping the form above.
+function toolPicker(o, all, toggle) {
+  const cat = av.Catalog ?? {};
+  const keyTools = cat.KeyTools ?? [], groupTools = cat.GroupTools ?? [];
+  const tierOf = (t) => keyTools.includes(t) ? "key" : groupTools.includes(t) ? "group" : "";
+  const fixed = o.Tools.some((t) => tierOf(t) === "key") ? "key" : o.Tools.some((t) => tierOf(t) === "group") ? "group" : "";
+  const family = (t) => t.split("_")[0];
+  const el = h("div", { class: "toolpick" });
+
+  const render = () => {
+    const tier = fixed || toolTier.get(o.Handle) || "group";
+    const shown = all.filter((t) => tierOf(t) === "" || tierOf(t) === tier);
+    const families = [...new Set(shown.map(family))].sort();
+    const tabKey = `${o.Handle}\u0000${tier}`;
+    const tab = families.includes(toolTab.get(tabKey)) ? toolTab.get(tabKey) : families[0];
+    const inTab = shown.filter((t) => family(t) === tab);
+    const granted = (f) => shown.filter((t) => family(t) === f && o.Tools.includes(t)).length;
+
+    el.replaceChildren(
+      h("div", { class: "tiers", role: "radiogroup", "aria-label": "Tool tier" },
+        TIERS.map(([v, label, note]) => {
+          const locked = fixed && fixed !== v
+            ? `It grants ${fixed === "key" ? "Key" : "Group"} Tools: revoke them to pick ${label} Tools.` : "";
+          return h("label", { class: "check", title: locked || note },
+            h("input", { type: "radio", name: `tier-${o.Handle}`, value: v, checked: tier === v, disabled: busy || !!locked,
+              onchange: () => { toolTier.set(o.Handle, v); render(); } }),
+            h("span", {}, h("strong", {}, `${label} tier`), h("span", { class: "hint" }, locked || note)));
+        })),
+      h("div", { class: "tabs tooltabs", role: "tablist", "aria-label": "Tool family" },
+        families.map((f) => h("button", {
+          type: "button", role: "tab", "aria-selected": f === tab ? "true" : "false",
+          onclick: () => { if (f !== tab) { toolTab.set(tabKey, f); render(); } },
+        }, f, h("span", { class: "count" }, `${granted(f)}/${shown.filter((t) => family(t) === f).length}`)))),
+      h("div", { class: "tooltab", role: "tabpanel", "aria-label": `${tab} Tools` },
+        inTab.length > 1 && allOf(tab, inTab),
+        h("div", { class: "grants cols" }, inTab.map(toggle))));
+  };
+  // allOf grants or revokes every Tool of a tab at once: ticked when all
+  // are granted, half-ticked when some are.
+  const allOf = (f, tools) => {
+    const on = tools.filter((t) => o.Tools.includes(t));
+    const box = h("input", { type: "checkbox", checked: on.length === tools.length, disabled: busy,
+      onchange: (e) => grant("SetAgentTools", e.target.checked
+        ? [o.Handle, tools.filter((t) => !o.Tools.includes(t)), true]
+        : [o.Handle, on, false]) });
+    box.indeterminate = on.length > 0 && on.length < tools.length;
+    return h("label", { class: "check allof" }, box, h("span", {}, "All ", h("code", {}, `${f}_*`)));
+  };
+  render();
+  return el;
 }
 
 // fold is one grant group under a collapsing header that says how many of

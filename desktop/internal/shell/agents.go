@@ -326,6 +326,34 @@ func (s *Shell) RevokeAgent(handle, item string) AgentsView {
 	})
 }
 
+// SetAgentTools grants handle each of tools, or revokes each when off, as
+// one change: a tab of the Tools picker selected all at once. It stops at
+// the first refused, the ones before it kept, and names that one.
+func (s *Shell) SetAgentTools(handle string, tools []string, on bool) AgentsView {
+	s.op.Lock()
+	defer s.op.Unlock()
+	v, ok := s.agentsTarget()
+	if !ok {
+		return v
+	}
+	n := s.node()
+	v.Saved = true
+	for _, t := range tools {
+		var err error
+		if on {
+			_, _, err = n.Grant(s.ctx, handle, t, nil)
+		} else {
+			_, _, err = n.Revoke(s.ctx, handle, t)
+		}
+		if err != nil {
+			v.Where, v.Problem, v.Saved = "grant:"+t, problemOf(err), false
+			break
+		}
+	}
+	s.fillAgents(n, &v, handle)
+	return v
+}
+
 func (s *Shell) grant(handle, item string, change func(Node) error) AgentsView {
 	s.op.Lock()
 	defer s.op.Unlock()

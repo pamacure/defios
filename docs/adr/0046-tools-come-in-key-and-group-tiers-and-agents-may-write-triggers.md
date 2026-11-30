@@ -24,8 +24,9 @@ change Triggers, and no agent in Group-level talk can sign.** This amends
   - The `talk_` Tools, Skills and MCP Servers have no tier.
 
   A profile that grants Tools of both tiers is refused when saved, by the
-  CLI, the desktop and the loader. The desktop disables the other tier's
-  Tools once one is ticked. A Tool's name prefix says what it is about, not
+  CLI, the desktop and the loader. The desktop picks a tier first and shows
+  only that tier's Tools (with the untiered ones), tabbed by name prefix; the
+  other tier can't be picked once one of its Tools is granted. A Tool's name prefix says what it is about, not
   its tier: `key_list` is a Group Tool.
 - **Where a tier may be included.** A Key-tier profile may be included only
   in Key's Conversations, and a Group-tier profile only in Group-level talk.

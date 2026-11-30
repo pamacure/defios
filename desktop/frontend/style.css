@@ -774,6 +774,17 @@ button.avatar:focus-visible { outline: 2px solid var(--text); outline-offset: 2p
 .pdetail .gform > .factions { max-width: none; }
 .grants.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 16px; }
 .grants.cols.wide { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.toolpick { display: flex; flex-direction: column; gap: 10px; }
+.toolpick .tiers { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.toolpick .tiers .check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; max-width: 320px; }
+.toolpick .tiers .check > span { display: flex; flex-direction: column; gap: 2px; }
+.toolpick .tiers input[type="radio"] { margin-top: 3px; accent-color: var(--accent); flex: none; }
+.toolpick .tiers input:disabled + span { opacity: .6; }
+.tooltabs { flex-wrap: wrap; }
+.tooltab .allof { display: flex; align-items: center; gap: 10px; padding: 6px 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.tooltab .allof input { width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
+.tooltabs button { flex: 0 1 auto; padding: 0 12px; height: 28px; font-family: var(--mono); font-size: 13px; }
+.tooltabs .count { margin-left: 6px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .grants.cols.servers { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; align-items: start; }
 .grants.servers .grant.server { margin-bottom: 0; }
 .warning .row { display: flex; gap: 10px; }

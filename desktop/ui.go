@@ -80,6 +80,9 @@ func (u *UI) GrantAgent(handle, item string, secrets []string) shell.AgentsView 
 func (u *UI) RevokeAgent(handle, item string) shell.AgentsView {
 	return u.shell.RevokeAgent(handle, item)
 }
+func (u *UI) SetAgentTools(handle string, tools []string, on bool) shell.AgentsView {
+	return u.shell.SetAgentTools(handle, tools, on)
+}
 func (u *UI) SaveProvider(d shell.ProviderDraft) shell.AgentsView {
 	return u.shell.SaveProvider(d)
 }

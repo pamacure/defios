@@ -226,6 +226,21 @@ func TestGrantsProvidersAndRefusedEditsOnTheAgentsPage(t *testing.T) {
 	if v.Problem == nil || v.Problem.Code != "grant-refused" || !strings.Contains(v.Problem.Message, "sign_list") {
 		t.Fatalf("a Group Tool for a Key-tier agent: %+v", v.Problem)
 	}
+	// A tab of Tools at once: all granted, then all revoked; and a refused
+	// one stops the rest.
+	v = agentsOK(t, "grant all sign_", alice.SetAgentTools("auditor", []string{"sign_inspect", "sign_propose"}, true))
+	if !slices.Contains(v.Open.Tools, "sign_inspect") || !slices.Contains(v.Open.Tools, "sign_propose") {
+		t.Fatalf("after granting a tab: %+v", v.Open.Tools)
+	}
+	v = agentsOK(t, "revoke all sign_", alice.SetAgentTools("auditor", []string{"sign_inspect", "sign_propose"}, false))
+	if slices.Contains(v.Open.Tools, "sign_inspect") || slices.Contains(v.Open.Tools, "sign_propose") || !slices.Contains(v.Open.Tools, "sign_list") {
+		t.Fatalf("after revoking a tab: %+v", v.Open.Tools)
+	}
+	v = alice.SetAgentTools("auditor", []string{"chain_fill", "no_such_tool", "key_address"}, true)
+	if v.Problem == nil || v.Where != "grant:no_such_tool" || !slices.Contains(v.Open.Tools, "chain_fill") || slices.Contains(v.Open.Tools, "key_address") {
+		t.Fatalf("a refused Tool in a tab: %+v %q %+v", v.Problem, v.Where, v.Open.Tools)
+	}
+	agentsOK(t, "revoke chain_fill", alice.RevokeAgent("auditor", "chain_fill"))
 	v = alice.GrantAgent("auditor", "audit/scanner", []string{"NOT_ASKED"})
 	if v.Problem == nil || v.Problem.Code != "grant-refused" || v.Where != "grant:audit/scanner" {
 		t.Fatalf("a Secret it does not ask for: %+v %q", v.Problem, v.Where)
