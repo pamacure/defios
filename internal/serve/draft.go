@@ -15,7 +15,7 @@ import (
 // blockhash, go stale within minutes.
 const draftTTL = 10 * time.Minute
 
-// drafts are the transactions chain_fill completed, held in memory under a
+// drafts are the transactions network_fill completed, held in memory under a
 // short random id for the Conversation, and so the Key, they were filled
 // for. A serve restart loses them; the agent fills again.
 type drafts struct {
@@ -66,7 +66,7 @@ func (d *drafts) take(conv []byte, id string) (txs []signreq.TxSpec, release fun
 	defer d.mu.Unlock()
 	v, ok := d.m[id]
 	if !ok || !bytes.Equal(v.conv, conv) || !d.clock().Before(v.expires) {
-		return nil, nil, fmt.Errorf("no Draft %q in this Conversation: a Draft lasts %v and is used up once proposed; fill the transactions again with chain_fill", id, draftTTL)
+		return nil, nil, fmt.Errorf("no Draft %q in this Conversation: a Draft lasts %v and is used up once proposed; fill the transactions again with network_fill", id, draftTTL)
 	}
 	delete(d.m, id)
 	return v.txs, func() {

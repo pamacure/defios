@@ -1,11 +1,16 @@
-// Package btcrpc submits a signed Bitcoin transaction to a Network's Bitcoin
-// Core JSON-RPC endpoint.
+// Package btcrpc reaches a Bitcoin Network's Bitcoin Core JSON-RPC
+// endpoints: it submits a signed transaction, and reads whether one is
+// mined and what an address holds.
 package btcrpc
 
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"math/big"
+	"regexp"
 	"strings"
 
 	"defios.com/internal/jsonrpc"
@@ -27,6 +32,9 @@ func Send(ctx context.Context, urls []string, network string, raw []byte, txid [
 
 // Endpoint is one endpoint checked to be on the network it was used for.
 type Endpoint struct{ URL string }
+
+// String is e's URL without the path and query, where API keys ride.
+func (e Endpoint) String() string { return jsonrpc.Redact(e.URL) }
 
 // Use runs fn on the first of urls that is on the bitcoin network and on
 // which fn succeeds, in failover order. A node on another chain is skipped
@@ -122,4 +130,39 @@ func send(ctx context.Context, endpoint string, raw []byte, txid [32]byte) (bool
 		return true, nil
 	}
 	return false, sendErr
+}
+
+// addressChars are the characters a bech32 or base58 address is written
+// in: nothing that could close the addr() descriptor it goes in.
+var addressChars = regexp.MustCompile(`^[a-zA-Z0-9]{14,90}$`)
+
+// Balance is the satoshis address holds in confirmed unspent outputs, as
+// of the block at height. It scans the node's UTXO set with scantxoutset,
+// which needs no index or wallet but takes minutes on mainnet, so
+// unconfirmed transactions are not counted, and a node running another
+// scan, or a hosted endpoint that disables the method, refuses it.
+func (e Endpoint) Balance(ctx context.Context, address string) (sats, height uint64, err error) {
+	if !addressChars.MatchString(address) {
+		return 0, 0, fmt.Errorf("%q is not a bitcoin address", address)
+	}
+	var got struct {
+		Success     bool        `json:"success"`
+		Height      uint64      `json:"height"`
+		TotalAmount json.Number `json:"total_amount"`
+	}
+	if err := jsonrpc.CallSlow(ctx, e.URL, "scantxoutset", []any{"start", []any{"addr(" + address + ")"}}, &got); err != nil {
+		return 0, 0, err
+	}
+	if !got.Success {
+		return 0, 0, errors.New("scantxoutset: the scan did not complete")
+	}
+	btc, ok := new(big.Rat).SetString(got.TotalAmount.String())
+	if !ok {
+		return 0, 0, fmt.Errorf("scantxoutset: total_amount %q is not an amount", got.TotalAmount)
+	}
+	s := btc.Mul(btc, new(big.Rat).SetInt64(1e8))
+	if !s.IsInt() || s.Sign() < 0 || !s.Num().IsUint64() {
+		return 0, 0, fmt.Errorf("scantxoutset: total_amount %q is not a whole number of satoshis", got.TotalAmount)
+	}
+	return s.Num().Uint64(), got.Height, nil
 }

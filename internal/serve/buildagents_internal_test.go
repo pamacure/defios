@@ -40,7 +40,7 @@ func backticked(md string) []string {
 func TestBuildAgentsNamesRealTools(t *testing.T) {
 	spans := backticked(buildAgentsSkill(t))
 	tools := append(slices.Clone(config.Tools), config.ToolSkillLoad)
-	tool := regexp.MustCompile(`^(talk|sign|chain|key|job|hook|schedule|skill|profile|provider|plugin|secret|session)_[a-z_]+$`)
+	tool := regexp.MustCompile(`^(talk|sign|network|key|job|hook|schedule|skill|profile|provider|plugin|secret|session)_[a-z_]+$`)
 	for _, s := range spans {
 		if tool.MatchString(s) && !slices.Contains(tools, s) {
 			t.Errorf("`%s` is no Tool", s)

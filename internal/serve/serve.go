@@ -290,7 +290,7 @@ type server struct {
 	started   time.Time         // when Run began, for `node usage` uptime
 
 	holds  aliasHolds // Key aliases waiting on a mint, from session accept --alias
-	drafts drafts     // what chain_fill completed, for sign_propose (ADR 0043)
+	drafts drafts     // what network_fill completed, for sign_propose (ADR 0043)
 
 	replicaMu sync.Mutex
 	replica   *raftx.Replica // nil until the Group is valid

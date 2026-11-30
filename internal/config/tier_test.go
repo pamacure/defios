@@ -37,13 +37,18 @@ func TestAProfilesTierComesFromItsTools(t *testing.T) {
 			t.Fatalf("%s: tier %v, %v; want %v", name, got, err, c.want)
 		}
 	}
-	for _, tool := range []string{"sign_list", "sign_inspect", "sign_propose", "sign_accept", "sign_refuse", "chain_fill", "key_address"} {
+	for _, tool := range []string{"sign_list", "sign_inspect", "sign_propose", "sign_accept", "sign_refuse", "network_fill", "network_balance", "key_address"} {
 		if config.ToolTier(tool) != config.TierKey {
 			t.Fatalf("%s is not a Key Tool", tool)
 		}
 	}
 	if err := config.ValidateTool("group_inspect"); err != nil {
 		t.Fatalf("group_inspect is no built-in Tool: %v", err)
+	}
+	// network_list reads only this Node's own config, so goes anywhere,
+	// though its family's other Tools are Key Tools (ADR 0051).
+	if config.ToolTier("network_list") != config.TierNone {
+		t.Fatal("network_list is tiered")
 	}
 	// key_list is a Group Tool: a name's prefix is not its tier. So are
 	// the keygen Session Tools, so no signer may start or accept a Key
@@ -79,7 +84,7 @@ func TestAMixedTierProfileIsRefused(t *testing.T) {
 		t.Fatalf("grant a Group Tool to a Key-tier profile: %v; want ErrGrantRefused naming its Key Tools", err)
 	}
 	group := config.Profile{Provider: "claude", Tools: []string{groupTool}}
-	if _, _, _, err := group.Grant(t.TempDir(), "chain_fill", nil); !errors.Is(err, config.ErrGrantRefused) {
+	if _, _, _, err := group.Grant(t.TempDir(), "network_fill", nil); !errors.Is(err, config.ErrGrantRefused) {
 		t.Fatalf("grant a Key Tool to a Group-tier profile: %v; want ErrGrantRefused", err)
 	}
 	if _, _, changed, err := key.Grant(t.TempDir(), "talk_summon", nil); err != nil || !changed {

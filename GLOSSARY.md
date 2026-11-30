@@ -101,11 +101,11 @@ An action built into DeFiOS that an agent may call during a run, such as `talk_w
 _Avoid_: function, command, capability
 
 **Key Tool**:
-A Tool that acts on one Key, such as `sign_accept` or `chain_fill`. An Agent Profile granted one is includable only in Key's Conversations, never in Group-level talk.
+A Tool that acts on one Key, such as `sign_accept`, `network_fill` or `network_balance`. An Agent Profile granted one is includable only in Key's Conversations, never in Group-level talk.
 _Avoid_: sign tool (they are not all signing), conversation tool
 
 **Group Tool**:
-A Tool that acts on the Group as a whole, such as `job_add` or `hook_edit`, which write this Node's Triggers and Jobs, `profile_add`, which writes an Agent Profile that nothing includes yet, or `session_start`, which starts a keygen Session. An Agent Profile granted one is includable only in Group-level talk, never in a Key's Conversation, and may grant no Key Tool. Tools of neither kind, such as the `talk_` Tools and `group_inspect`, go anywhere.
+A Tool that acts on the Group as a whole, such as `job_add` or `hook_edit`, which write this Node's Triggers and Jobs, `profile_add`, which writes an Agent Profile that nothing includes yet, or `session_start`, which starts a keygen Session. An Agent Profile granted one is includable only in Group-level talk, never in a Key's Conversation, and may grant no Key Tool. Tools of neither kind, such as the `talk_` Tools, `group_inspect` and `network_list`, go anywhere.
 _Avoid_: admin tool, config tool, trigger tool
 
 **Plugin**:
@@ -241,7 +241,7 @@ One Node's proposal that a Group's Key sign one or more transactions, scoped to 
 _Avoid_: transaction request, signing job, order
 
 **Draft**:
-Transactions `chain_fill` completed, held in a Node's memory under a short id for one Conversation and its Key, for `sign_propose` to propose exactly as filled. It lasts minutes and is not on the COSL.
+Transactions `network_fill` completed, held in a Node's memory under a short id for one Conversation and its Key, for `sign_propose` to propose exactly as filled. It lasts minutes and is not on the COSL.
 _Avoid_: pending proposal, fill result
 
 **Sign Accept**:

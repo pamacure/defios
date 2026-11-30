@@ -1,12 +1,14 @@
 // Package ethrpc reaches an Ethereum Network's JSON-RPC endpoints: it
-// submits a signed transaction, and reads what chain_fill needs, each through
-// the same failover and chain-identity check.
+// submits a signed transaction, and reads what network_fill and
+// network_balance need, each through the same failover and chain-identity
+// check.
 package ethrpc
 
 import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"math/big"
 	"strconv"
 	"strings"
 
@@ -144,6 +146,21 @@ func quantity(what, s string) (uint64, error) {
 	v, err := strconv.ParseUint(digits, 16, 64)
 	if err != nil {
 		return 0, fmt.Errorf("%s: %q is not a hex quantity", what, s)
+	}
+	return v, nil
+}
+
+// Balance is address's balance in wei, the chain's gas token, at the
+// latest block.
+func (e Endpoint) Balance(ctx context.Context, address string) (*big.Int, error) {
+	var got string
+	if err := e.Call(ctx, "eth_getBalance", []any{address, "latest"}, &got); err != nil {
+		return nil, err
+	}
+	digits, ok := strings.CutPrefix(strings.ToLower(got), "0x")
+	v, valid := new(big.Int).SetString(digits, 16)
+	if !ok || digits == "" || !valid {
+		return nil, fmt.Errorf("eth_getBalance: %q is not a hex quantity", got)
 	}
 	return v, nil
 }

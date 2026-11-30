@@ -3,6 +3,7 @@ package ethrpc_test
 import (
 	"context"
 	"encoding/json"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -152,5 +153,25 @@ func TestSendSkipsAnEndpointOnAnotherChain(t *testing.T) {
 	_, err := ethrpc.Send(context.Background(), []string{wrong}, 1, []byte{1}, hash)
 	if err == nil || !strings.Contains(err.Error(), "chain 10") || !strings.Contains(err.Error(), "chain 1") {
 		t.Fatalf("err = %v, want one naming both chains", err)
+	}
+}
+
+// Balance reads the address's wei at the latest block, past a uint64.
+func TestBalanceReadsWeiAtTheLatestBlock(t *testing.T) {
+	var params []any
+	url, _ := node(t, func(m string, p []any) (any, string) {
+		params = p
+		return "0x3635c9adc5dea00000", "" // 1000 ETH
+	})
+	var got *big.Int
+	err := ethrpc.Use(context.Background(), []string{url}, 1, func(e ethrpc.Endpoint) (err error) {
+		got, err = e.Balance(context.Background(), "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf")
+		return err
+	})
+	if err != nil || got.String() != "1000000000000000000000" {
+		t.Fatalf("balance %v, %v", got, err)
+	}
+	if len(params) != 2 || params[0] != "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf" || params[1] != "latest" {
+		t.Errorf("params %v", params)
 	}
 }

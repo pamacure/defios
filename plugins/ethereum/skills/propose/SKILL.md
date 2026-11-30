@@ -30,7 +30,7 @@ hand: describe the call, and propose the Draft the Node filled.
 
    List the transactions in the order they must execute: an approval before
    the call that spends it.
-2. **Fill them** with `chain_fill`. It returns the completed transactions,
+2. **Fill them** with `network_fill`. It returns the completed transactions,
    a note on each, and a `draft` id.
 3. **Check the notes,** as a reviewer will: the chain is the one the talk
    meant, the fees are plausible for the chain, and the gas limit is near

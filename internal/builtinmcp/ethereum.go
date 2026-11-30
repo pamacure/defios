@@ -28,7 +28,7 @@ func ethereumTx() *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "decode_calldata",
 		Description: "Decode an Ethereum transaction's call data into its function and named, typed arguments. " +
-			"Give the intent as chain_fill takes it (protobuf-JSON, bytes 0x hex or base64, or a call in place of data), or its data (0x hex or base64) and optionally value. " +
+			"Give the intent as network_fill takes it (protobuf-JSON, bytes 0x hex or base64, or a call in place of data), or its data (0x hex or base64) and optionally value. " +
 			"With a signature or ABI, it decodes as that function. With neither, it recognises ERC-20, ERC-721, ERC-1155 and Permit2 calls by selector; " +
 			"a selector shared by standards gives every reading, and an unknown one is said to be unknown. " +
 			"It knows no protocol's own contracts (routers etc.): give their signature or ABI. Approvals of the maximum amount, and setApprovalForAll(true), are marked unlimited.",
@@ -46,7 +46,7 @@ func ethereumTx() *mcp.Server {
 }
 
 type decodeIn struct {
-	Intent    any    `json:"intent,omitempty" jsonschema:"an Ethereum intent as chain_fill takes it: protobuf-JSON, to and data 0x hex or base64, or a call in place of data; value decimal wei"`
+	Intent    any    `json:"intent,omitempty" jsonschema:"an Ethereum intent as network_fill takes it: protobuf-JSON, to and data 0x hex or base64, or a call in place of data; value decimal wei"`
 	Data      string `json:"data,omitempty" jsonschema:"call data, 0x hex or base64, when no intent is given"`
 	Value     string `json:"value,omitempty" jsonschema:"wei sent with the call, decimal, when no intent is given"`
 	Signature string `json:"signature,omitempty" jsonschema:"the function's signature, such as transfer(address to, uint256 amount)"`
@@ -156,7 +156,7 @@ func (in decodeIn) call() (data []byte, value string, to []byte, err error) {
 	}
 	var intent coslv1.EthereumIntent
 	if err := protojson.Unmarshal(raw, &intent); err != nil {
-		return nil, "", nil, fmt.Errorf("the intent is not an Ethereum intent as chain_fill takes it: %w", err)
+		return nil, "", nil, fmt.Errorf("the intent is not an Ethereum intent as network_fill takes it: %w", err)
 	}
 	return intent.Data, intent.Value, intent.To, nil
 }

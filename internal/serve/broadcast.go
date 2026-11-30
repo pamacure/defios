@@ -170,6 +170,12 @@ func endpoints(r *secret.Resolver, nets []network.Network, c network.Chain) ([]s
 	if err != nil {
 		return nil, err
 	}
+	return rpcURLs(r, n)
+}
+
+// rpcURLs are n's RPC endpoints, each "$NAME" resolved through r.
+func rpcURLs(r *secret.Resolver, n network.Network) ([]string, error) {
+	var err error
 	urls := make([]string, 0, len(n.RPCURLs))
 	for _, ref := range n.RPCURLs {
 		u := ref

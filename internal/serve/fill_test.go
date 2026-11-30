@@ -23,11 +23,12 @@ import (
 )
 
 // generator is the secp256k1 generator, compressed: a Key with an
-// Ethereum address, as chain_fill's sender must be.
+// Ethereum address, as network_fill's sender must be.
 var generator, _ = hex.DecodeString("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
 
 // fakeEth is a JSON-RPC endpoint of Ethereum chain 1: pending nonce 5, tip
-// 1 gwei, base fee 10 gwei, and a 21000 gas estimate.
+// 1 gwei, base fee 10 gwei, a 21000 gas estimate, and a balance of 1.5
+// ETH.
 func fakeEth(t *testing.T) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -42,6 +43,7 @@ func fakeEth(t *testing.T) string {
 			"eth_maxPriorityFeePerGas": "0x3b9aca00",
 			"eth_getBlockByNumber":     map[string]any{"baseFeePerGas": "0x2540be400"},
 			"eth_estimateGas":          "0x5208",
+			"eth_getBalance":           "0x14d1120d7b160000",
 		}
 		json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": results[req.Method]})
 	}))
@@ -117,14 +119,14 @@ func toolResult(t *testing.T, turn string) map[string]any {
 	return v
 }
 
-// An agent granted chain_fill describes a contract call, fills it, and
+// An agent granted network_fill describes a contract call, fills it, and
 // proposes the Draft it got by its id: what is proposed is what was filled,
-// bytes and all, with nothing copied. chain_fill is offered only in a Key's
+// bytes and all, with nothing copied. network_fill is offered only in a Key's
 // Conversation and, writing nothing, is not an acted line. A refused
 // proposal leaves the Draft; a successful one uses it up, and an id that
 // is no Draft's is refused.
 func TestAnAgentFillsThenProposesTheDraft(t *testing.T) {
-	a, provider, conv := fillPair(t, `["talk_write", "sign_propose", "chain_fill"]`)
+	a, provider, conv := fillPair(t, `["talk_write", "sign_propose", "network_fill"]`)
 	var draft string
 	provider.set(func(n int, w http.ResponseWriter, _ *http.Request) {
 		streamParts(w)
@@ -133,7 +135,7 @@ func TestAnAgentFillsThenProposesTheDraft(t *testing.T) {
 		}
 		switch n {
 		case 1:
-			endCall(w, "chain_fill", `{"transactions":[{"network":"eth","ethereum":{"to":"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48","value":"0",`+
+			endCall(w, "network_fill", `{"transactions":[{"network":"eth","ethereum":{"to":"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48","value":"0",`+
 				`"call":{"signature":"transfer(address to, uint256 amount)","args":["0x60d8c2D6A6B6d7e36D1b2f1E3b11a02f3B1309E5","100000"]}}}]}`)
 		case 2:
 			endCall(w, "sign_propose", `{"reason":" ","draft":"`+draft+`"}`) // refused: no reason
@@ -154,12 +156,12 @@ func TestAnAgentFillsThenProposesTheDraft(t *testing.T) {
 		t.Fatalf("events = %s", got)
 	}
 	calls := provider.seen()
-	if calls[0].Tools != "talk_write sign_propose chain_fill" {
+	if calls[0].Tools != "talk_write sign_propose network_fill" {
 		t.Errorf("tools offered %q", calls[0].Tools)
 	}
 	filled := toolResult(t, lastTurn(calls[1]))
 	if draft == "" || filled["draft"] != draft {
-		t.Fatalf("chain_fill answered %s", lastTurn(calls[1]))
+		t.Fatalf("network_fill answered %s", lastTurn(calls[1]))
 	}
 	note := filled["notes"].([]any)[0].(map[string]any)
 	if note["call"] != "transfer(address to = 0x60d8c2D6A6B6d7e36D1b2f1E3b11a02f3B1309E5, uint256 amount = 100000)" {
@@ -261,5 +263,66 @@ func TestKeyAddressShowsTheKeysAccountOnItsNetworkTypesNetworks(t *testing.T) {
 				t.Errorf("key_address answered %s, want %s", got, want)
 			}
 		})
+	}
+}
+
+// network_list lists the Node's Networks with their parameters, and
+// network_balance reads the Key's balance on each Network of its Network
+// type, or on one named: Ethereum's in wei and whole ETH from the chain,
+// here the Key's Network type, and a Bitcoin Network, of another type, is
+// refused by name (ADR 0051).
+func TestAnAgentListsNetworksAndReadsTheKeysBalance(t *testing.T) {
+	a, provider, conv := fillPair(t, `["talk_write", "network_balance", "network_list"]`)
+	provider.set(func(n int, w http.ResponseWriter, _ *http.Request) {
+		streamParts(w)
+		switch n {
+		case 1:
+			endCall(w, "network_list", `{}`)
+		case 2:
+			endCall(w, "network_balance", `{}`)
+		case 3:
+			endCall(w, "network_balance", `{"network":"btc"}`)
+		case 4:
+			endCall(w, "network_balance", `{"network":"nope"}`)
+		default:
+			endTalkWrite(w, "noted")
+		}
+	})
+	_, got := summonIn(t, a, conv, "@auditor what do we hold?")
+	if !strings.HasSuffix(got, "commit:noted end") {
+		t.Fatalf("events = %s", got)
+	}
+	calls := provider.seen()
+	if calls[0].Tools != "talk_write network_balance network_list" {
+		t.Errorf("tools offered %q", calls[0].Tools)
+	}
+	nets := toolResult(t, lastTurn(calls[1]))["networks"].([]any)
+	if len(nets) != 2 {
+		t.Fatalf("network_list answered %s", lastTurn(calls[1]))
+	}
+	byAlias := map[string]map[string]any{}
+	for _, n := range nets {
+		byAlias[n.(map[string]any)["alias"].(string)] = n.(map[string]any)
+	}
+	if eth := byAlias["eth"]; eth["chain"] != "ethereum chain 1" || eth["chain_id"] != 1.0 || eth["confirmations"] != 1.0 || len(eth["rpc_urls"].([]any)) != 1 {
+		t.Errorf("eth listed as %v", eth)
+	}
+	if btc := byAlias["btc"]; btc["network"] != "mainnet" || btc["curve"] != "ecdsa" || len(btc["rpc_urls"].([]any)) != 0 {
+		t.Errorf("btc listed as %v", btc)
+	}
+	v := toolResult(t, lastTurn(calls[2]))
+	bals := v["balances"].([]any)
+	if v["network_type"] != "ethereum" || len(bals) != 1 {
+		t.Fatalf("network_balance answered %s", lastTurn(calls[2]))
+	}
+	b := bals[0].(map[string]any)
+	if b["network"] != "eth" || b["address"] != "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf" || b["balance"] != "1500000000000000000" ||
+		b["unit"] != "wei" || b["amount"] != "1.5" || b["endpoint"] == "" || b["error"] != nil {
+		t.Errorf("balance %v", b)
+	}
+	for i, want := range map[int]string{3: "network btc is bitcoin, but this Key's Network type is ethereum", 4: `no such network: \"nope\"`} {
+		if turn := lastTurn(calls[i]); !strings.Contains(turn, `"is_error":true`) || !strings.Contains(turn, want) {
+			t.Errorf("call %d answered %s, want an error saying %s", i, turn, want)
+		}
 	}
 }

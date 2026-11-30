@@ -290,7 +290,7 @@ func TestUnits(t *testing.T) {
 	}
 }
 
-// decode_calldata reads an intent in the form chain_fill takes it, so a
+// decode_calldata reads an intent in the form network_fill takes it, so a
 // to and data in 0x hex, and a call the Node encodes (ADR 0043).
 func TestDecodeCalldataTakesAnIntentsInputForm(t *testing.T) {
 	cs := ethTx(t)

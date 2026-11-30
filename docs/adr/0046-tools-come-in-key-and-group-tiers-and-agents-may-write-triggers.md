@@ -19,7 +19,8 @@ change Triggers, and no agent in Group-level talk can sign.** This amends
 
 - **Tiers come from the Tools a profile grants.** These are the tiers:
   - Key Tools: `sign_list`, `sign_inspect`, `sign_propose`, `sign_accept`,
-    `sign_refuse`, `chain_fill` and `key_address`.
+    `sign_refuse`, `network_fill`, `network_balance` and `key_address`
+    (ADR 0051).
   - Group Tools: the Trigger-config Tools, `job_runs` and `key_list`.
   - The `talk_` Tools, Skills and MCP Servers have no tier.
 

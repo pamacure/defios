@@ -128,3 +128,23 @@ func TestSendChecksThePinnedGenesisHash(t *testing.T) {
 		t.Fatalf("no pinned hash: calls %v, err %v", calls, err)
 	}
 }
+
+// Balance reads the account's lamports at the confirmed commitment.
+func TestBalanceReadsLamportsConfirmed(t *testing.T) {
+	var params []any
+	url := node(t, func(m string, p []any) (any, string) {
+		params = p
+		return map[string]any{"context": map[string]any{"slot": 1}, "value": 1500000000}, ""
+	})
+	var got uint64
+	err := solrpc.Use(context.Background(), []string{url}, "", func(e solrpc.Endpoint) (err error) {
+		got, err = e.Balance(context.Background(), "11111111111111111111111111111111")
+		return err
+	})
+	if err != nil || got != 1500000000 {
+		t.Fatalf("balance %d, %v", got, err)
+	}
+	if opts, _ := params[1].(map[string]any); params[0] != "11111111111111111111111111111111" || opts["commitment"] != "confirmed" {
+		t.Errorf("params %v", params)
+	}
+}

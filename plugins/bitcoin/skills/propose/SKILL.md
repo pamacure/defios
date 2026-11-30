@@ -7,7 +7,7 @@ description: How to propose a Bitcoin Sign Request from what the talk agreed.
 Propose only what the Conversation agreed: the network, the recipients and
 the amounts named there.
 
-`chain_fill` refuses Bitcoin, and nothing here looks up which coins the Key
+`network_fill` refuses Bitcoin, and nothing here looks up which coins the Key
 holds. So build only from coins the talk or the person gave: each one's
 `txid`, `vout` and amount, an output paying the Key's address on this
 Network. Never invent one. When none were given, or they do not cover the

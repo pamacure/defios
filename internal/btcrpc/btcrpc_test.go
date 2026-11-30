@@ -154,3 +154,31 @@ func TestSendSkipsANodeOnAnotherChain(t *testing.T) {
 		t.Errorf("testnet on testnet4: %v", err)
 	}
 }
+
+// Balance scans the UTXO set for the address's descriptor and gives its
+// total in satoshis exactly, and the height scanned at; an address that
+// could close the descriptor is refused before any call.
+func TestBalanceScansTheUTXOSetForTheAddress(t *testing.T) {
+	var params []any
+	url := node(t, func(m string, p []any) (any, string) {
+		if m != "scantxoutset" {
+			t.Errorf("called %s", m)
+		}
+		params = p
+		return json.RawMessage(`{"success":true,"height":870000,"total_amount":0.29000001,"unspents":[]}`), ""
+	})
+	var sats, height uint64
+	err := btcrpc.Use(context.Background(), []string{url}, "mainnet", func(e btcrpc.Endpoint) (err error) {
+		sats, height, err = e.Balance(context.Background(), "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")
+		return err
+	})
+	if err != nil || sats != 29000001 || height != 870000 {
+		t.Fatalf("balance %d at %d, %v", sats, height, err)
+	}
+	if descs, _ := params[1].([]any); params[0] != "start" || len(descs) != 1 || descs[0] != "addr(bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4)" {
+		t.Errorf("params %v", params)
+	}
+	if _, _, err := (btcrpc.Endpoint{URL: url}).Balance(context.Background(), "bc1q)#x"); err == nil {
+		t.Error("an address with a ) must be refused")
+	}
+}

@@ -1,6 +1,6 @@
 // Package solrpc reaches a Solana Network's JSON-RPC endpoints: it submits a
-// signed transaction, and reads what chain_fill needs, each through the same
-// failover and genesis-hash check.
+// signed transaction, and reads what network_fill and network_balance
+// need, each through the same failover and genesis-hash check.
 package solrpc
 
 import (
@@ -134,4 +134,19 @@ func (e Endpoint) BlockhashValid(ctx context.Context, blockhash string) (bool, e
 		return false, err
 	}
 	return got.Value, nil
+}
+
+// Balance is the lamports of the account at address, base58, as of the
+// cluster's latest confirmed block: 0 for an account that does not exist.
+func (e Endpoint) Balance(ctx context.Context, address string) (uint64, error) {
+	var got struct {
+		Value *uint64 `json:"value"`
+	}
+	if err := e.Call(ctx, "getBalance", []any{address, map[string]any{"commitment": "confirmed"}}, &got); err != nil {
+		return 0, err
+	}
+	if got.Value == nil {
+		return 0, fmt.Errorf("getBalance: no value in its answer")
+	}
+	return *got.Value, nil
 }

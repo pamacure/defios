@@ -84,7 +84,8 @@ each Tool sets it to your Handle.
 A Tool's tier fixes where a profile granting it can be included:
 
 - **Key Tools** act on one Key: `sign_list`, `sign_inspect`,
-  `sign_propose`, `sign_accept`, `sign_refuse`, `chain_fill` and
+  `sign_propose`, `sign_accept`, `sign_refuse`, `network_fill`,
+  `network_balance` (the Key's BTC, SOL or gas-token balance) and
   `key_address`. A profile granting one goes only in a Key's Conversation.
 - **Group Tools** act on the Group as a whole: the `job_`, `hook_` and
   `schedule_` Tools, `job_runs`, `key_list`, the keygen Session Tools
@@ -95,7 +96,7 @@ A Tool's tier fixes where a profile granting it can be included:
   and `secret_list`. A profile granting one goes only in Group-level talk.
 - The `talk_` Tools (`talk_read`, `talk_write`, `talk_summon`,
   `talk_parties`), `group_inspect` (the Group's status and which Roster
-  Nodes are reachable), Skills and MCP Servers have no tier. A profile
+  Nodes are reachable), `network_list` (this Node's Networks), Skills and MCP Servers have no tier. A profile
   granting nothing tiered goes anywhere. `skill_load` comes with
   `skills`: never put it in `tools`.
 

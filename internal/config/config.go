@@ -98,7 +98,7 @@ const (
 	ToolSignPropose = "sign_propose"
 	ToolSignAccept  = "sign_accept"
 	ToolSignRefuse  = "sign_refuse"
-	ToolChainFill   = "chain_fill"
+	ToolNetworkFill = "network_fill"
 	ToolKeyAddress  = "key_address"
 	// The Trigger-config Tools (ADR 0046).
 	ToolJobList        = "job_list"
@@ -132,6 +132,10 @@ const (
 	ToolSessionAccept = "session_accept"
 	ToolSessionAbort  = "session_abort"
 	ToolSessionList   = "session_list"
+	// The Network Tools (ADR 0051), besides network_fill: network_list is
+	// untiered, network_balance a Key Tool.
+	ToolNetworkList    = "network_list"
+	ToolNetworkBalance = "network_balance"
 )
 
 // ToolGroupInspect reads the Group's status and which Roster Nodes are
@@ -143,7 +147,7 @@ const ToolGroupInspect = "group_inspect"
 const ToolSkillLoad = "skill_load"
 
 // Tools is every built-in Tool, in the order a run offers them.
-var Tools = []string{ToolTalkWrite, ToolTalkRead, ToolTalkSummon, ToolTalkParties, ToolSignList, ToolSignInspect, ToolSignPropose, ToolSignAccept, ToolSignRefuse, ToolChainFill, ToolKeyAddress,
+var Tools = []string{ToolTalkWrite, ToolTalkRead, ToolTalkSummon, ToolTalkParties, ToolSignList, ToolSignInspect, ToolSignPropose, ToolSignAccept, ToolSignRefuse, ToolNetworkFill, ToolNetworkBalance, ToolNetworkList, ToolKeyAddress,
 	ToolJobList, ToolJobAdd, ToolJobEdit, ToolJobDelete, ToolHookList, ToolHookAdd, ToolHookEdit, ToolHookDelete,
 	ToolScheduleList, ToolScheduleAdd, ToolScheduleEdit, ToolScheduleDelete, ToolJobRuns, ToolKeyList,
 	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete, ToolProviderList, ToolProviderModels, ToolPluginList, ToolSecretList,

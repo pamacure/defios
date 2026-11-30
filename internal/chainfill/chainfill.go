@@ -1,5 +1,5 @@
 // Package chainfill completes partial transactions from this Node's Networks
-// (ADR 0029): what chain_fill and `sign fill` do. A transaction is in the
+// (ADR 0029): what network_fill and `sign fill` do. A transaction is in the
 // form `sign propose --transactions` reads, and a field is filled only when
 // its key is absent from the transaction's JSON; a present field is the
 // caller's, whatever its value (nonce 0 is a nonce). It is read-only: it
@@ -30,7 +30,7 @@ import (
 	coslv1 "defios.com/proto/cosl/v1"
 )
 
-// ErrBitcoin is a Bitcoin transaction, which chain_fill cannot complete.
+// ErrBitcoin is a Bitcoin transaction, which network_fill cannot complete.
 var ErrBitcoin = errors.New("a bitcoin transaction cannot be filled: choosing inputs (UTXOs) and a fee needs an indexer, which a bitcoind endpoint does not keep; that is a Plugin's job")
 
 // Endpoints are the RPC URLs of a Network, in failover order, each "$NAME"

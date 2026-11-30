@@ -247,8 +247,8 @@ func Validate(r *coslv1.SignRequest, k key.Key) error {
 }
 
 // CheckUnfilled is Validate's check of an Ethereum intent on chain c
-// that chain_fill has yet to complete: what it gives must pass, and only
-// what chain_fill fills (and to, which it refuses itself) may be missing.
+// that network_fill has yet to complete: what it gives must pass, and only
+// what network_fill fills (and to, which it refuses itself) may be missing.
 // It is not wrapped in ErrInvalid.
 func CheckUnfilled(in *coslv1.EthereumIntent, c network.Chain) error {
 	if in.ChainId != 0 && in.ChainId != c.ChainID {

@@ -15,7 +15,12 @@ import (
 	"time"
 )
 
-var client = &http.Client{Timeout: 30 * time.Second}
+var (
+	client = &http.Client{Timeout: 30 * time.Second}
+	// slowClient is for a call that scans the chain, such as Bitcoin Core's
+	// scantxoutset, which takes minutes on mainnet.
+	slowClient = &http.Client{Timeout: 10 * time.Minute}
+)
 
 // HTTPURLs are the http(s) endpoints among urls, in order; only those can
 // carry a JSON-RPC call.
@@ -54,6 +59,15 @@ func Failover(pkg string, urls []string, try func(endpoint string) error) error 
 
 // Call is one JSON-RPC request; a null result leaves out untouched.
 func Call(ctx context.Context, endpoint, method string, params []any, out any) error {
+	return call(ctx, client, endpoint, method, params, out)
+}
+
+// CallSlow is Call for a method that may take minutes to answer.
+func CallSlow(ctx context.Context, endpoint, method string, params []any, out any) error {
+	return call(ctx, slowClient, endpoint, method, params, out)
+}
+
+func call(ctx context.Context, client *http.Client, endpoint, method string, params []any, out any) error {
 	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	if err != nil {
 		return err

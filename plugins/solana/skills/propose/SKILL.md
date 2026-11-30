@@ -10,7 +10,7 @@ the amounts named there.
 1. **Write each transaction.** It names one of your Node's Networks by
    alias, as `key_address` lists them, and holds a `solana` intent with
    `instructions` and nothing else: leave `feePayer`, `recentBlockhash`,
-   `cluster` and `genesisHash` to `chain_fill`. Each instruction has:
+   `cluster` and `genesisHash` to `network_fill`. Each instruction has:
    - `programId`: the program, base58.
    - `data`: base64 from `solana__tx__encode_instruction`, given the
      program, the instruction and its arguments. An amount is in lamports
@@ -41,12 +41,12 @@ the amounts named there.
    with `solana__tx__decode_instruction` and confirm it is the one the talk
    agreed, to the accounts named there, with nothing marked SENSITIVE that
    the talk did not ask for.
-3. **Fill it** with `chain_fill`. It sets the fee payer to the Key, the
+3. **Fill it** with `network_fill`. It sets the fee payer to the Key, the
    cluster and genesis hash to the Network's, and reads a recent blockhash, which expires in about 60–90 seconds. From
    here, do nothing else until you propose.
 4. **Check what it filled:** the cluster is the one the talk meant and the
    fee payer is the Key's address. When one is not, say so in the talk in
    place of proposing.
 5. **Propose** with `sign_propose` straight away, giving the `draft`
-   `chain_fill` returned and your own reason: the Draft is proposed exactly
+   `network_fill` returned and your own reason: the Draft is proposed exactly
    as filled, with nothing copied.

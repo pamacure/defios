@@ -68,7 +68,7 @@ type, named exactly as the type: `ethereum`, `solana` and `bitcoin`.
   rewriting it.
 - **Later, not here.** Chain state (balances, contract state, chain state)
   will be read by core Tools over a per-chain state reader, not by an MCP
-  Server: Tools reach the Node's Networks, as `chain_fill` does, and a
+  Server: Tools reach the Node's Networks, as `network_fill` does, and a
   built-in server's clean environment does not. Bitcoin UTXO lookup
   (Esplora or Electrum) will join the `bitcoin` Plugin; how it is given an
   endpoint is decided then.
