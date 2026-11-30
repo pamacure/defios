@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"defios.com/internal/cosl"
+	"defios.com/internal/group"
 	"defios.com/internal/identity"
 	"defios.com/internal/key"
 	"defios.com/internal/session"
@@ -51,18 +52,23 @@ func (r *Running) NodeStatus(ctx context.Context) NodeStatus {
 		}
 		st.Keys = keys
 	}
-	rec, ok := s.slot.Current()
-	if !ok {
-		return st
+	if rec, ok := s.slot.Current(); ok {
+		st.Roster = s.rosterReach(ctx, rec.Roster())
 	}
+	return st
+}
+
+// rosterReach is each of roster's Nodes and whether this Node reaches it
+// now, as NodeStatus gives them.
+func (s *server) rosterReach(ctx context.Context, roster group.Roster) []RosterReach {
 	live := map[identity.ID]discovered{}
-	if st.TailnetUp {
+	if s.tailnetUp.Load() {
 		found, _ := s.discoverPeers(ctx, func(string, ...any) {}, true)
 		for _, d := range found {
 			live[d.NodeID] = d
 		}
 	}
-	roster := rec.Roster()
+	var out []RosterReach
 	for _, n := range roster.Nodes() {
 		row := RosterReach{NodeID: n.NodeID, DisplayName: n.DisplayName}
 		if n.NodeID == s.opts.Node.NodeID {
@@ -71,9 +77,9 @@ func (r *Running) NodeStatus(ctx context.Context) NodeStatus {
 			row.Reachable = true
 			row.DisplayName = d.DisplayName
 		}
-		st.Roster = append(st.Roster, row)
+		out = append(out, row)
 	}
-	return st
+	return out
 }
 
 // keyNodes reads each minted Key's Nodes off the replica.

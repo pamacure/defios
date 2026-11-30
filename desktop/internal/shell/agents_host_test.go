@@ -206,6 +206,11 @@ func TestGrantsProvidersAndRefusedEditsOnTheAgentsPage(t *testing.T) {
 	if !slices.Contains(v.Catalog.KeyTools, "sign_list") || slices.Contains(v.Catalog.KeyTools, "talk_write") || v.Catalog.GroupTools == nil {
 		t.Fatalf("catalog tiers: %+v %+v", v.Catalog.KeyTools, v.Catalog.GroupTools)
 	}
+	// group_inspect is listed untiered (ADR 0049), so a signer may have it.
+	if !slices.Contains(v.Catalog.Tools, "group_inspect") || slices.Contains(v.Catalog.KeyTools, "group_inspect") || slices.Contains(v.Catalog.GroupTools, "group_inspect") {
+		t.Fatalf("group_inspect is not listed untiered: %+v", v.Catalog)
+	}
+	agentsOK(t, "grant group_inspect beside a Key Tool", alice.GrantAgent("auditor", "group_inspect", nil))
 	// A Tool of the other tier is refused (ADR 0046), job_list standing in
 	// for a Group Tool.
 	tools, groupTools := config.Tools, config.GroupTools

@@ -129,6 +129,10 @@ const (
 	ToolSecretList = "secret_list"
 )
 
+// ToolGroupInspect reads the Group's status and which Roster Nodes are
+// reachable. Untiered, it grants no privilege (ADR 0049).
+const ToolGroupInspect = "group_inspect"
+
 // ToolSkillLoad reads a granted Skill (ADR 0030). It is offered whenever a
 // profile's skills is set, after its tools, and is never itself in tools.
 const ToolSkillLoad = "skill_load"
@@ -137,7 +141,7 @@ const ToolSkillLoad = "skill_load"
 var Tools = []string{ToolTalkWrite, ToolTalkRead, ToolTalkSummon, ToolTalkParties, ToolSignList, ToolSignInspect, ToolSignPropose, ToolSignAccept, ToolSignRefuse, ToolChainFill, ToolKeyAddress,
 	ToolJobList, ToolJobAdd, ToolJobEdit, ToolJobDelete, ToolHookList, ToolHookAdd, ToolHookEdit, ToolHookDelete,
 	ToolScheduleList, ToolScheduleAdd, ToolScheduleEdit, ToolScheduleDelete, ToolJobRuns, ToolKeyList,
-	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete, ToolProviderList, ToolProviderModels, ToolPluginList, ToolSecretList}
+	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete, ToolProviderList, ToolProviderModels, ToolPluginList, ToolSecretList, ToolGroupInspect}
 
 // ValidateTool refuses a name that is no built-in Tool.
 func ValidateTool(name string) error {

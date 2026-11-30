@@ -24,8 +24,8 @@ const (
 // KeyTools act on one Key: the Key of the Conversation they run in.
 var KeyTools = []string{ToolSignList, ToolSignInspect, ToolSignPropose, ToolSignAccept, ToolSignRefuse, ToolChainFill, ToolKeyAddress}
 
-// GroupTools act on the Group as a whole. The talk_ Tools and skill_load,
-// in neither list, have no tier.
+// GroupTools act on the Group as a whole. The talk_ Tools, group_inspect
+// and skill_load, in neither list, have no tier.
 var GroupTools = []string{ToolJobList, ToolJobAdd, ToolJobEdit, ToolJobDelete, ToolHookList, ToolHookAdd, ToolHookEdit, ToolHookDelete,
 	ToolScheduleList, ToolScheduleAdd, ToolScheduleEdit, ToolScheduleDelete, ToolJobRuns, ToolKeyList,
 	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete, ToolProviderList, ToolProviderModels, ToolPluginList, ToolSecretList}

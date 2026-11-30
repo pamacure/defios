@@ -14,7 +14,7 @@ import (
 const groupTool = config.ToolJobList
 
 // A profile's tier is that of the tiered Tools it grants; the talk_ Tools,
-// Skills and MCP Servers have none.
+// group_inspect, Skills and MCP Servers have none.
 func TestAProfilesTierComesFromItsTools(t *testing.T) {
 	for name, c := range map[string]struct {
 		tools []string
@@ -25,6 +25,11 @@ func TestAProfilesTierComesFromItsTools(t *testing.T) {
 		"key":      {[]string{"talk_write", "sign_accept"}, config.TierKey},
 		"key_addr": {[]string{"key_address"}, config.TierKey},
 		"group":    {[]string{"talk_read", groupTool}, config.TierGroup},
+		// group_inspect grants no privilege, so a signer may check whether
+		// co-signers are online (ADR 0049).
+		"inspect":       {[]string{"group_inspect"}, config.TierNone},
+		"key_inspect":   {[]string{"sign_accept", "group_inspect"}, config.TierKey},
+		"group_inspect": {[]string{"group_inspect", groupTool}, config.TierGroup},
 	} {
 		p := config.Profile{Provider: "claude", Tools: c.tools, Skills: []string{"audit/review"}}
 		if got, err := p.Tier(); err != nil || got != c.want {
@@ -35,6 +40,9 @@ func TestAProfilesTierComesFromItsTools(t *testing.T) {
 		if config.ToolTier(tool) != config.TierKey {
 			t.Fatalf("%s is not a Key Tool", tool)
 		}
+	}
+	if err := config.ValidateTool("group_inspect"); err != nil {
+		t.Fatalf("group_inspect is no built-in Tool: %v", err)
 	}
 	// key_list is a Group Tool: a name's prefix is not its tier.
 	for _, tool := range []string{"job_runs", "key_list"} {

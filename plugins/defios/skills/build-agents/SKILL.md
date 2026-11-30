@@ -91,9 +91,10 @@ A Tool's tier fixes where a profile granting it can be included:
   the `profile_` Tools, `provider_list`, `provider_models`, `plugin_list`
   and `secret_list`. A profile granting one goes only in Group-level talk.
 - The `talk_` Tools (`talk_read`, `talk_write`, `talk_summon`,
-  `talk_parties`), Skills and MCP Servers have no tier. A profile granting
-  nothing tiered goes anywhere. `skill_load` comes with `skills`: never put
-  it in `tools`.
+  `talk_parties`), `group_inspect` (the Group's status and which Roster
+  Nodes are reachable), Skills and MCP Servers have no tier. A profile
+  granting nothing tiered goes anywhere. `skill_load` comes with
+  `skills`: never put it in `tools`.
 
 A profile grants Tools of one tier at most; `profile_add` refuses both. So
 an agent that signs cannot write Triggers or profiles, and one that writes
