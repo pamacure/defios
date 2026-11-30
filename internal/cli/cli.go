@@ -113,6 +113,7 @@ func (a App) rootCommand(g *globals) *cobra.Command {
 	root.AddCommand(outboxCommand(g))
 	root.AddCommand(backupCommand(g))
 	root.AddCommand(passphraseCommand(g))
+	root.AddCommand(attachCommand(g))
 	for _, c := range root.Commands() {
 		rejectUnknownVerbs(c)
 	}

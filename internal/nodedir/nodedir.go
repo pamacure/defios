@@ -155,6 +155,13 @@ func (p Paths) GroupConfigFile(alias string) string {
 	return filepath.Join(p.GroupConfigDir(alias), "config.toml")
 }
 
+// AttachGrantsFile is the Group's attach-grants.json, beside its
+// config.toml: the Node IDs this Node lets Attach to it in that Group (ADR
+// 0050). Plaintext, never replicated, carried by a Backup.
+func (p Paths) AttachGrantsFile(alias string) string {
+	return filepath.Join(p.GroupConfigDir(alias), "attach-grants.json")
+}
+
 // GroupsDir holds one subdirectory per Group under the data tree, named by
 // the Group's local alias (ADR 0007), not its Group ID.
 func (p Paths) GroupsDir() string { return filepath.Join(p.Data, "group") }
