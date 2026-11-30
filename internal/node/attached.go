@@ -1117,3 +1117,39 @@ func (a *Attached) Usage(ctx context.Context, group string) (Usage, error) {
 func (a *Attached) TokenUsage(ctx context.Context, group string) (TokenUsage, error) {
 	return get[TokenUsage](a, ctx, "TokenUsage", group)
 }
+
+// MarkRead implements Node: the attached Node's read mark.
+func (a *Attached) MarkRead(ctx context.Context, group, conv string, seq uint64) error {
+	return a.call(ctx, "MarkRead", []any{group, conv, seq})
+}
+
+// SignRuns implements Node.
+func (a *Attached) SignRuns(ctx context.Context, group, conv string) ([]Run, error) {
+	return get[[]Run](a, ctx, "SignRuns", group, conv)
+}
+
+// TransferTx implements Node.
+func (a *Attached) TransferTx(ctx context.Context, group, keyQuery string, tr Transfer) (TxSpec, error) {
+	return get[TxSpec](a, ctx, "TransferTx", group, keyQuery, tr)
+}
+
+// SetIncludedAgents implements Node.
+func (a *Attached) SetIncludedAgents(ctx context.Context, group, conv string, handles []string) (Inclusion, error) {
+	return get[Inclusion](a, ctx, "SetIncludedAgents", group, conv, handles)
+}
+
+// ProviderModels implements Node. The attached Node finds the key with
+// the passphrase it holds; passphrase is never asked.
+func (a *Attached) ProviderModels(ctx context.Context, group, conv, alias string, _ Passphrase) ([]Model, error) {
+	return get[[]Model](a, ctx, "ProviderModels", group, conv, alias, "")
+}
+
+// JobRuns implements Node.
+func (a *Attached) JobRuns(ctx context.Context, group, job string, last int) ([]JobRun, error) {
+	return get[[]JobRun](a, ctx, "JobRuns", group, job, last)
+}
+
+// JobRun implements Node.
+func (a *Attached) JobRun(ctx context.Context, group string, id uint64) (JobRun, error) {
+	return get[JobRun](a, ctx, "JobRun", group, id)
+}

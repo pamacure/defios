@@ -34,6 +34,17 @@ export function networksGroupPart(go) {
   return mount;
 }
 
+let epoch = 0; // bumped as the Node viewed changes, so a read from before lands nowhere
+
+// networksForget drops the view, as the Node viewed changes: the page loads
+// anew for the one viewed now.
+export function networksForget() {
+  epoch++;
+  nv = null;
+  group = loading = "";
+  pending = null;
+}
+
 export const networksReady = (s) => !!nv && group === s.EditGroup && nv.Served === s.EditGroupServed;
 
 export function networksLoad(s) {
@@ -48,8 +59,9 @@ export function networksLoad(s) {
 export async function networksRefresh() {
   if (!nv || loading || busy || open || removing) return;
   const g = group;
+  const at = epoch;
   const next = await call("Networks");
-  if (!next || next.Group !== g || g !== group || busy || open || removing) return;
+  if (at !== epoch || !next || next.Group !== g || g !== group || busy || open || removing) return;
   if (mount.contains(document.activeElement)) return;
   if (JSON.stringify(next) === JSON.stringify(nv)) return;
   nv = next;
@@ -57,6 +69,7 @@ export async function networksRefresh() {
 }
 
 async function load(g) {
+  const at = epoch;
   loading = g;
   let next;
   try {
@@ -64,7 +77,7 @@ async function load(g) {
   } finally {
     loading = "";
   }
-  if (!next || next.Group !== g) return;
+  if (at !== epoch || !next || next.Group !== g) return;
   if (g !== group) {
     open = removing = done = "";
     draft = invalid = null;

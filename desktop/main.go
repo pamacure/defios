@@ -142,6 +142,14 @@ func run(dir string, atLogin bool) error {
 			}
 			return h, nil
 		},
+		// Open opens a *node.Host, so the Node attached from is always one.
+		Attach: func(ctx context.Context, host shell.Node, nodeID string) (shell.AttachedNode, error) {
+			a, err := host.(*node.Host).Attach(ctx, nodeID)
+			if err != nil {
+				return nil, err
+			}
+			return a, nil
+		},
 		Prefs:     store,
 		Keychain:  osKeychain{},
 		Autostart: autostart{app: app, args: append(autostartArgs, loginFlag)},

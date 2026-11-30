@@ -111,7 +111,7 @@ func (s *Shell) Restore(file, passphrase string) State {
 func (s *Shell) AddGroup(alias, headscaleURL, authKey, passphrase string) State {
 	s.op.Lock()
 	defer s.op.Unlock()
-	n := s.node()
+	n := s.host()
 	if v := s.State().View; n == nil || (v != ViewNoGroup && v != ViewServed) {
 		return s.State()
 	}
@@ -250,7 +250,7 @@ func statusOf(groups []Group, alias string) string {
 
 // proposal is group's proposal as this device holds it; nil if none.
 func (s *Shell) proposal(group string) *Proposal {
-	d, err := s.node().InspectGroup(s.ctx, group)
+	d, err := s.host().InspectGroup(s.ctx, group)
 	if err != nil {
 		return nil
 	}

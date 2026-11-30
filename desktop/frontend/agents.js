@@ -58,6 +58,18 @@ export function agentsGroupPart() {
   return groupMount;
 }
 
+let epoch = 0; // bumped as the Node viewed changes, so a read from before lands nowhere
+
+// agentsForget drops the view, as the Node viewed changes: the page loads
+// anew for the one viewed now.
+export function agentsForget() {
+  epoch++;
+  av = null;
+  group = loading = "";
+  pending = null;
+  modelLists.clear();
+}
+
 // agentsReady: the view for s.EditGroup is loaded, so the page can show
 // whole.
 export const agentsReady = (s) => !!av && group === s.EditGroup;
@@ -76,8 +88,9 @@ export function agentsLoad(s) {
 export async function agentsRefresh() {
   if (!av || loading || busy) return;
   const g = group;
+  const at = epoch;
   const next = await call("Agents", open);
-  if (!next || next.Group !== g || g !== group || busy || creating || deleting || provOpen || removing) return;
+  if (at !== epoch || !next || next.Group !== g || g !== group || busy || creating || deleting || provOpen || removing) return;
   if (deviceMount.contains(document.activeElement) || groupMount.contains(document.activeElement)) return; // being typed in
   if (JSON.stringify({ ...next, Problem: null }) === JSON.stringify(av)) return;
   av = taken(next);
@@ -99,6 +112,7 @@ export function agentsOpen(handle) {
 }
 
 async function load(g) {
+  const at = epoch;
   loading = g;
   let next;
   try {
@@ -106,7 +120,7 @@ async function load(g) {
   } finally {
     loading = "";
   }
-  if (!next || next.Group !== g) return;
+  if (at !== epoch || !next || next.Group !== g) return;
   if (g !== group) {
     // A Group not shown before: nothing of the one before carries over.
     provOpen = removing = "";

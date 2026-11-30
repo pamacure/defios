@@ -121,6 +121,22 @@ needs checking by hand:
 - Close the window: the tray icon stays and the Node keeps serving. The tray's
   Lock returns to the lock screen; Quit stops serving.
 - Switch Group from the header without a passphrase.
+- Attaches (ADR 0050), with a second machine on the Group's Roster running
+  `defios serve`, called vps here. The Device menu, top right, lists This
+  Device first. "+ Attach…" lists the Group's online devices. Choose vps
+  before granting it: the toast shows the `defios attach grant <this
+  device's ID> --group <Group>` to run on vps. Run it, Attach again, and
+  every page now shows vps's content: Secrets, agents, Jobs, talk. Backup,
+  the passphrase change and Reveal give way to a note, and the Group menu
+  on the left is disabled. Choose This Device and back: vps stays attached
+  (`defios attach log` on vps shows one Attach). Stop vps's serve: the
+  banner says vps is unreachable and the view stays on vps; a write fails
+  with an error rather than queuing; start it again and the banner goes.
+  Switch this device to another Group: vps shows "In another Group". Switch
+  back and it is online again. Quit and restart, then unlock into the Group:
+  vps is attached again. A Sign Request on vps raises no OS notification,
+  but a dot marks vps in the Device menu until vps is viewed. Detach
+  forgets vps: after a restart it is not attached.
 - Restart: the lock screen preselects the last served Group.
 - Settings, then log out and back in, for each combination:
   - start at login off: nothing runs;

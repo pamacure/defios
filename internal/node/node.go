@@ -93,6 +93,7 @@ type Node interface {
 	Messages(ctx context.Context, group, conv string) ([]Message, error)
 	Lean(ctx context.Context, group, conv string) (Lean, error)
 	Chat(ctx context.Context, group, conv string, limit int, transcripts bool) ([]ChatMessage, error)
+	MarkRead(ctx context.Context, group, conv string, seq uint64) error
 	Handles(ctx context.Context, group, conv string) ([]string, error)
 	Send(ctx context.Context, group, conv string, m Outgoing) (Sent, error)
 	Cancel(ctx context.Context, group, conv, chain string) (Cancelled, error)
@@ -101,6 +102,7 @@ type Node interface {
 	LiveTranscripts(ctx context.Context, group, conv string) ([]LiveTranscript, error)
 	LiveRuns(ctx context.Context, group, conv, handle string) ([]Run, error)
 	UnpostedRuns(ctx context.Context, group, conv string) ([]Run, error)
+	SignRuns(ctx context.Context, group, conv string) ([]Run, error)
 	ClearTranscripts(ctx context.Context, group, conv, handle string) ([]string, error)
 	Outbox(ctx context.Context, group string) ([]Queued, error)
 	DropQueued(ctx context.Context, group, msgID string) (string, error)
@@ -121,6 +123,7 @@ type Node interface {
 	SignRequests(ctx context.Context, group string) ([]SignRequest, error)
 	InspectSignRequest(ctx context.Context, group, msgID string) (SignRequestDetail, error)
 	FillTransactions(ctx context.Context, group, keyQuery string, txs []TxSpec) (Filled, error)
+	TransferTx(ctx context.Context, group, keyQuery string, tr Transfer) (TxSpec, error)
 	ProposeSignRequest(ctx context.Context, group, keyQuery string, spec SignSpec, jobRun string) (Sent, error)
 	AcceptSignRequest(ctx context.Context, group, msgID, jobRun string) (Answered, error)
 	RefuseSignRequest(ctx context.Context, group, msgID, reason, jobRun string) (Answered, error)
@@ -154,6 +157,7 @@ type Node interface {
 	IncludedAgents(ctx context.Context, group, conv string) ([]string, error)
 	IncludeAgent(ctx context.Context, group, conv, handle string) (Inclusion, error)
 	ExcludeAgent(ctx context.Context, group, conv, handle string) (Inclusion, error)
+	SetIncludedAgents(ctx context.Context, group, conv string, handles []string) (Inclusion, error)
 
 	// Providers, a Group's, which a Conversation overrides key by key. The
 	// Group need not be served.
@@ -162,6 +166,7 @@ type Node interface {
 	AddProvider(ctx context.Context, group, conv, alias string, e ProviderEdit) (Provider, error)
 	EditProvider(ctx context.Context, group, conv, alias string, e ProviderEdit) (Provider, error)
 	RemoveProvider(ctx context.Context, group, conv, alias string) error
+	ProviderModels(ctx context.Context, group, conv, alias string, passphrase Passphrase) ([]Model, error)
 
 	// A Group's Secrets, by name. The Vault opens with the passphrase this
 	// host holds while it is unlocked, else with the one passphrase gives;
@@ -186,6 +191,8 @@ type Node interface {
 	// elsewhere included; config.toml is also read and written whole as
 	// text. RunJob runs a Job of the served Group now.
 	Jobs(ctx context.Context, group string) ([]Job, error)
+	JobRuns(ctx context.Context, group, job string, last int) ([]JobRun, error)
+	JobRun(ctx context.Context, group string, id uint64) (JobRun, error)
 	AddJob(ctx context.Context, group, name string, j config.Job) error
 	EditJob(ctx context.Context, group, name string, j config.Job) error
 	DeleteJob(ctx context.Context, group, name string) error

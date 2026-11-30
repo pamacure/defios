@@ -26,23 +26,39 @@ const groupMount = h("div", { class: "vault" });
 let pending = null; // the load under way: its promise
 // The passphrase form's fields, kept across draws so nothing typed is lost.
 let passFields = null;
+// refused are what an Attach refuses while an attached Node is viewed
+// (State.Refused): those parts give way to why.
+let refused = [];
 
 const NEW = "\u0000new";
 
 // vaultDevicePart is This Device's part: Backup and the passphrase. The
 // app shows it only once vaultReady.
-export function vaultDevicePart() {
+export function vaultDevicePart(s) {
+  refuse(s);
   return deviceMount;
 }
 
 // vaultGroupPart is the Group part: the edit-target Group's Secrets.
-export function vaultGroupPart() {
+export function vaultGroupPart(s) {
+  refuse(s);
   if (shown && !groupMount.isConnected) {
     // Back on the page: a value revealed before is hidden again.
     shown = null;
     draw();
   }
   return groupMount;
+}
+
+let epoch = 0; // bumped as the Node viewed changes, so a read from before lands nowhere
+
+// vaultForget drops the view, as the Node viewed changes: the page loads
+// anew for the one viewed now.
+export function vaultForget() {
+  epoch++;
+  vv = null;
+  group = loading = "";
+  pending = null;
 }
 
 // vaultReady: the view for s.EditGroup is loaded, so the page can show
@@ -52,6 +68,7 @@ export const vaultReady = (s) => !!vv && group === s.EditGroup;
 // vaultLoad loads the view for s.EditGroup unless it is loaded or loading,
 // and resolves once that load is done.
 export function vaultLoad(s) {
+  refused = s.Refused ?? [];
   if (vaultReady(s)) return Promise.resolve();
   if (loading === s.EditGroup) return pending;
   pending = load(s.EditGroup);
@@ -63,8 +80,9 @@ export function vaultLoad(s) {
 export async function vaultRefresh() {
   if (!vv || loading || busy) return;
   const g = group;
+  const at = epoch;
   const next = await call("Vault");
-  if (!next || next.Group !== g || g !== group || busy || setting || revealing || removing) return;
+  if (at !== epoch || !next || next.Group !== g || g !== group || busy || setting || revealing || removing) return;
   if (deviceMount.contains(document.activeElement) || groupMount.contains(document.activeElement)) return; // being typed in
   if (JSON.stringify(next) === JSON.stringify(vv)) return;
   vv = next;
@@ -94,6 +112,7 @@ export async function backupNow() {
 }
 
 async function load(g) {
+  const at = epoch;
   loading = g;
   let next;
   try {
@@ -101,7 +120,7 @@ async function load(g) {
   } finally {
     loading = "";
   }
-  if (!next || next.Group !== g) return;
+  if (at !== epoch || !next || next.Group !== g) return;
   if (g !== group) {
     // A Group not shown before: nothing of the one before carries over.
     setting = revealing = removing = "";
@@ -146,15 +165,32 @@ function mark(input, where, field) {
 }
 const doneAt = (where, done) => vv?.Where === where && vv?.Done === done;
 
+// refuse takes what s refuses, and redraws if that changed.
+function refuse(s) {
+  const next = s.Refused ?? [];
+  if (JSON.stringify(next) === JSON.stringify(refused)) return;
+  refused = next;
+  draw();
+}
+
 function draw() {
   if (!vv) return;
-  if (deviceMount) put(deviceMount, backupSection(), passphraseSection());
+  if (deviceMount) {
+    put(deviceMount,
+      refused.includes("backup") ? elsewhere("Backup", "A Backup of that device is taken on that device itself.") : backupSection(),
+      refused.includes("change-passphrase") ? elsewhere("Passphrase", "That device's passphrase is changed on that device itself. It never crosses an Attach.") : passphraseSection());
+  }
   if (groupMount) put(groupMount, secretsSection());
 }
 
 function when(t) {
   const d = new Date(t);
   return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+// elsewhere stands for a section an Attach refuses, saying why.
+function elsewhere(title, why) {
+  return h("section", { class: "vsec", "aria-label": title }, h("h3", {}, title), h("p", { class: "hint" }, why));
 }
 
 function backupSection() {
@@ -236,7 +272,7 @@ function secretRow(s) {
       h("span", { class: sourceChip(s.Source) }, SOURCE[s.Source] ?? s.Source),
       h("div", { class: "actions" },
         h("button", { class: "link", type: "button", disabled: busy, onclick: open("set") }, s.Source === "vault" ? "Replace value" : "Set value"),
-        s.Source !== "none" && h("button", { class: "link", type: "button", disabled: busy, onclick: revealed ? () => { shown = null; draw(); } : open("reveal") }, revealed ? "Hide" : "Reveal"),
+        s.Source !== "none" && !refused.includes("reveal-secret") && h("button", { class: "link", type: "button", disabled: busy, onclick: revealed ? () => { shown = null; draw(); } : open("reveal") }, revealed ? "Hide" : "Reveal"),
         s.Source !== "none" && h("button", { class: "link danger", type: "button", disabled: busy, onclick: open("remove") }, "Remove"))),
     h("p", { class: "hint" },
       (s.Uses ?? []).length === 0 ? "No config field uses it."

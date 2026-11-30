@@ -31,6 +31,9 @@ type Notice struct {
 // makes it say the request needs the person.
 type notifier struct {
 	s *Shell
+	// tell is where a notification goes: the OS for the hosted Node, the
+	// switcher's indicator for an attached one (ADR 0050).
+	tell func(Notice)
 
 	mu      sync.Mutex
 	reqs    map[string]signreq.Summary // each Sign Request's latest
@@ -41,19 +44,19 @@ type notifier struct {
 	keygens map[string]bool
 }
 
-func newNotifier(s *Shell) *notifier {
+func newNotifier(s *Shell, tell func(Notice)) *notifier {
 	return &notifier{
-		s: s, reqs: map[string]signreq.Summary{}, told: map[string]bool{}, posted: map[string]bool{},
+		s: s, tell: tell, reqs: map[string]signreq.Summary{}, told: map[string]bool{}, posted: map[string]bool{},
 		runs: map[string][]node.HookRun{}, failed: map[string]bool{}, keygens: map[string]bool{},
 	}
 }
 
-// post sends n, unless notifications are off or the app is closing.
+// post tells n, unless the app is closing.
 func (nt *notifier) post(n Notice) {
-	if nt.s.ctx.Err() != nil || !nt.s.Prefs().Notifications() {
+	if nt.s.ctx.Err() != nil {
 		return
 	}
-	nt.s.d.Notify(n)
+	nt.tell(n)
 }
 
 // later runs f once the Hook grace has passed.

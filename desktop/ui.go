@@ -42,6 +42,9 @@ func (u *UI) Lock() shell.State                           { return u.shell.Lock(
 func (u *UI) ContinueNow() shell.State                    { return u.shell.ContinueNow() }
 func (u *UI) Switch(group string) shell.State             { return u.shell.Switch(group) }
 func (u *UI) SetEditGroup(group string) shell.State       { return u.shell.SetEditGroup(group) }
+func (u *UI) Attach(nodeID string) shell.State            { return u.shell.Attach(nodeID) }
+func (u *UI) Detach(nodeID string) shell.State            { return u.shell.Detach(nodeID) }
+func (u *UI) ViewNode(nodeID string) shell.State          { return u.shell.ViewNode(nodeID) }
 func (u *UI) DismissProblem() shell.State                 { return u.shell.DismissProblem() }
 func (u *UI) SetStartAtLogin(on bool) shell.State         { return u.shell.SetStartAtLogin(on) }
 func (u *UI) SetKeychain(on bool) shell.State             { return u.shell.SetKeychain(on) }
@@ -215,6 +218,8 @@ func (u *UI) RunTranscript(conv, chain, handle string) shell.TranscriptView {
 func (u *UI) opened(n shell.Notice) {
 	u.show()
 	if n.Group != "" {
+		// Only the hosted Node notifies (ADR 0050): show it.
+		u.shell.ViewNode("")
 		u.shell.FocusSign(n.Group, n.Conversation, n.SignRequestID)
 	}
 	u.app.Event.Emit(noticeEvent, n)

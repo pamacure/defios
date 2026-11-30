@@ -20,6 +20,7 @@ const pw = "correct horse"
 // fakeNode is a Node whose Vault opens with pw and that serves in memory.
 type fakeNode struct {
 	mu        sync.Mutex
+	id        string // "" is "n0de"
 	name      string
 	groups    []string
 	elsewhere bool // another process serves it
@@ -48,6 +49,12 @@ type fakeNode struct {
 
 	// written are the files each Backup wrote.
 	written []string
+
+	// roster is the served Group's Roster, as Status reports it.
+	roster []node.RosterNode
+	// onServe is told the Group served after each Unlock, Lock or Switch,
+	// "" for none, as a Host suspends and resumes its Attaches.
+	onServe func(group string)
 }
 
 // fakeForm is a Group's formation: unformed while proposal is nil.
@@ -244,7 +251,20 @@ func (n *fakeNode) Decline(_ context.Context, group, groupID, reason string) (no
 	return node.Formation{GroupID: groupID, Status: "declined"}, nil
 }
 
-func (n *fakeNode) NodeID() string { return "n0de" }
+func (n *fakeNode) NodeID() string {
+	if n.id != "" {
+		return n.id
+	}
+	return "n0de"
+}
+
+// told tells onServe the Group served now; n.mu is held.
+func (n *fakeNode) told() {
+	if n.onServe != nil {
+		n.onServe(n.served)
+	}
+}
+
 func (n *fakeNode) DisplayName() (string, error) {
 	return n.name, nil
 }
@@ -281,7 +301,8 @@ func (n *fakeNode) Unlock(passphrase, group string) error {
 	}
 	n.unlocks++
 	n.served, n.pass = group, passphrase
-	n.publish(node.Status{Group: group, Serving: true})
+	n.publish(node.Status{Group: group, Serving: true, Roster: n.roster})
+	n.told()
 	return nil
 }
 
@@ -290,6 +311,7 @@ func (n *fakeNode) Lock() error {
 	defer n.mu.Unlock()
 	n.served, n.pass = "", ""
 	n.publish(node.Status{})
+	n.told()
 	return nil
 }
 
@@ -302,10 +324,12 @@ func (n *fakeNode) Switch(group string) error {
 	if err := n.check(group); err != nil {
 		n.served, n.pass = "", ""
 		n.publish(node.Status{})
+		n.told()
 		return err
 	}
 	n.served = group
-	n.publish(node.Status{Group: group, Serving: true})
+	n.publish(node.Status{Group: group, Serving: true, Roster: n.roster})
+	n.told()
 	return nil
 }
 
@@ -351,7 +375,11 @@ func (n *fakeNode) Groups(context.Context) ([]node.GroupSummary, error) {
 	defer n.mu.Unlock()
 	var out []node.GroupSummary
 	for _, g := range n.groups {
-		out = append(out, node.GroupSummary{Alias: g, Status: n.groupStatus(g), Served: n.served == g || n.elsewhere})
+		sum := node.GroupSummary{Alias: g, Status: n.groupStatus(g), Served: n.served == g || n.elsewhere}
+		if sum.Status == "valid" {
+			sum.GroupID = gidOf(g)
+		}
+		out = append(out, sum)
 	}
 	return out, nil
 }
@@ -457,6 +485,11 @@ type rig struct {
 	progress     []string // the State's Progress as Create reported each line
 	// connectWindow is the Shell's ConnectWindow; zero is its default.
 	connectWindow time.Duration
+	// remote are the Nodes another machine hosts that Attach reaches, by
+	// Node ID; refuse is what Attach fails with for one, if anything.
+	remote  map[string]*fakeAttached
+	refuse  map[string]error
+	attachN int // Attach calls made
 }
 
 const backupFile = "/backups/laptop.backup"
@@ -514,6 +547,7 @@ func (r *rig) start(atLogin bool) *shell.Shell {
 			defer r.mu.Unlock()
 			r.notes = append(r.notes, n)
 		},
+		Attach:        r.attach,
 		HookGrace:     20 * time.Millisecond,
 		RetryEvery:    5 * time.Millisecond,
 		ConnectWindow: r.connectWindow,

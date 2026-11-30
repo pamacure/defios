@@ -24,11 +24,21 @@ export function pluginsDevicePart(go) {
   return mount;
 }
 
+let epoch = 0; // bumped as the Node viewed changes, so a read from before lands nowhere
+
+// pluginsForget drops the view, as the Node viewed changes: the page
+// loads anew for the one viewed now.
+export function pluginsForget() {
+  epoch++;
+  pv = loading = null;
+}
+
 export const pluginsReady = () => !!pv;
 
 export function pluginsLoad() {
   if (pv) return Promise.resolve();
-  loading ??= call("Plugins").then((v) => { if (v) { pv = v; draw(); } }).finally(() => { loading = null; });
+  const at = epoch;
+  loading ??= call("Plugins").then((v) => { if (at === epoch && v) { pv = v; draw(); } }).finally(() => { if (at === epoch) loading = null; });
   return loading;
 }
 
@@ -36,8 +46,9 @@ export function pluginsLoad() {
 // and redraws only if it changed and nothing is under way.
 export async function pluginsRefresh() {
   if (!pv || busy || removing || pv.Stage) return;
+  const at = epoch;
   const next = await call("Plugins");
-  if (!next || busy || removing || mount.contains(document.activeElement)) return;
+  if (at !== epoch || !next || busy || removing || mount.contains(document.activeElement)) return;
   if (JSON.stringify(next) === JSON.stringify(pv)) return;
   pv = next;
   draw();

@@ -2,17 +2,17 @@
 // reports (main.UI) and calls back into it; it holds no Node state of its
 // own beyond which page is open. UI text says "device" for a Node.
 import { Events } from "/wails/runtime.js";
-import { agentsDevicePart, agentsGroupPart, agentsLoad, agentsOpen, agentsReady, agentsRefresh } from "./agents.js";
+import { agentsDevicePart, agentsForget, agentsGroupPart, agentsLoad, agentsOpen, agentsReady, agentsRefresh } from "./agents.js";
 import { call, h, icon } from "./dom.js";
 import "./motion.js";
 import "./select.js";
 import { callFailed, dismissScope, leavePage, problemLine, showProblem } from "./notice.js";
-import { networksGroupPart, networksLoad, networksReady, networksRefresh } from "./networks.js";
-import { pluginsDevicePart, pluginsLoad, pluginsReady, pluginsRefresh } from "./plugins.js";
-import { settingsLoad, settingsPart, settingsReady, settingsRefresh } from "./settings.js";
+import { networksForget, networksGroupPart, networksLoad, networksReady, networksRefresh } from "./networks.js";
+import { pluginsDevicePart, pluginsForget, pluginsLoad, pluginsReady, pluginsRefresh } from "./plugins.js";
+import { settingsForget, settingsLoad, settingsPart, settingsReady, settingsRefresh } from "./settings.js";
 import { talkPage, talkReady, talkUpdate } from "./talk.js";
-import { triggersGroupPart, triggersLoad, triggersOpenTOML, triggersReady, triggersRefresh } from "./triggers.js";
-import { backupNow, vaultDevicePart, vaultGroupPart, vaultLoad, vaultReady, vaultRefresh } from "./vault.js";
+import { triggersForget, triggersGroupPart, triggersLoad, triggersOpenTOML, triggersReady, triggersRefresh } from "./triggers.js";
+import { backupNow, vaultDevicePart, vaultForget, vaultGroupPart, vaultLoad, vaultReady, vaultRefresh } from "./vault.js";
 
 const SECTIONS = [
   { id: "talk", label: "Talk", issue: 149 },
@@ -41,10 +41,13 @@ const LOADS = {
   networks: { ready: networksReady, load: networksLoad, refresh: networksRefresh },
   settings: { ready: settingsReady, load: settingsLoad, refresh: settingsRefresh },
 };
-// The loads the gate waits on, by page and Group: "loading" until done,
-// then "failed" if the page is still not ready, so a load that keeps
-// failing asks for a retry rather than trying again on every redraw.
+// What each page with content forgets as another Node is viewed.
+const FORGETS = [agentsForget, networksForget, pluginsForget, settingsForget, triggersForget, vaultForget];
+// The loads the gate waits on, by page, Node viewed and Group: "loading"
+// until done, then "failed" if the page is still not ready, so a load that
+// keeps failing asks for a retry rather than trying again on every redraw.
 const attempts = new Map();
+const loadKey = (id, s) => `${id}\u0000${s.Viewing}\u0000${s.EditGroup}`;
 
 // What only the frontend keeps: the open page and transient UI. For
 // onboarding, too: the Backup chosen at step 1, step 3's tab, the device
@@ -52,6 +55,8 @@ const attempts = new Map();
 // a redraw never drops what was typed.
 const ui = {
   page: "talk", focus: null, menuOpen: false, addingGroup: false, busy: false,
+  // The device switcher: open, and listing what can be attached to.
+  deviceOpen: false, attaching: false,
   restore: null, invite: "propose", picks: [], declining: false, form: {},
   backingUp: false, backupDismissed: -1,
   // The onboarding or lock screen's Problem typed past: hidden, as its
@@ -68,8 +73,12 @@ const nodeName = (s) => s.Node.Name || s.Node.ID.slice(0, 12);
 function apply(next) {
   if (!next || (state && next.Seq < state.Seq)) return; // a stale State
   const was = state?.View;
+  if (state && (state.Viewing ?? "") !== (next.Viewing ?? "")) {
+    // Another Node viewed: no page's content carries over.
+    for (const forget of FORGETS) forget();
+  }
   state = next;
-  if (state.View !== "served") ui.menuOpen = false;
+  if (state.View !== "served") ui.menuOpen = ui.deviceOpen = ui.attaching = false;
   if (state.View !== "served") ui.addingGroup = false;
   // Past a step, forget what was typed for it; once formed, land on Talk.
   if (["locked", "served", "forming"].includes(state.View)) ui.restore = null;
@@ -95,7 +104,7 @@ function apply(next) {
 // seldom waits.
 let preloaded = "";
 function preload(s) {
-  const key = s.View === "served" ? `${s.Served}\u0000${s.EditGroup}` : "";
+  const key = s.View === "served" ? `${s.Viewing}\u0000${s.Served}\u0000${s.EditGroup}` : "";
   if (key === preloaded) return;
   preloaded = key;
   attempts.clear();
@@ -108,7 +117,7 @@ function preload(s) {
 // wait runs page id's load for s unless one is under way or failed, and
 // redraws once it is done.
 function wait(id, s) {
-  const key = `${id}\u0000${s.EditGroup}`;
+  const key = loadKey(id, s);
   if (attempts.has(key)) return;
   attempts.set(key, "loading");
   const p = LOADS[id];
@@ -161,7 +170,7 @@ function render(force = false) {
   applyTheme(s.Prefs.Theme, s.Prefs.Light, s.Prefs.Dark);
   const key = JSON.stringify([s.View, s.Selected, s.Groups, s.Problem, s.Node, ui.addingGroup,
     s.Progress, s.Forming, s.Restored, s.PassphraseHeld, ui.restore, ui.invite, ui.picks, ui.declining,
-    s.View === "served" && !ui.addingGroup ? [s.Seq, ui.page, ui.menuOpen, ui.busy] : ui.busy]);
+    s.View === "served" && !ui.addingGroup ? [s.Seq, ui.page, ui.menuOpen, ui.deviceOpen, ui.attaching, ui.busy] : ui.busy]);
   if (!force && key === shownKey) return;
   shownKey = key;
   // The page shown, for the toasts to sit clear of its controls.
@@ -596,7 +605,28 @@ function onlineDot(s) {
   return s.Online === s.RosterSize ? "on" : "partial";
 }
 
+// What an Attach's state reads as, and its dot.
+const ATTACH_STATE = { attached: "Online", unreachable: "Unreachable", suspended: "In another Group", connecting: "Connecting…" };
+const attachDot = (a) => (a.State === "attached" ? "on" : a.State === "unreachable" ? "off" : "");
+const attachName = (a) => a.Name || a.ID.slice(0, 12);
+// viewed is the attached Node the screens work against; null for this one.
+const viewed = (s) => (s.Attaches ?? []).find((a) => a.ID === s.Viewing) ?? null;
+const refuses = (s, op) => (s.Refused ?? []).includes(op);
+
 function header(s) {
+  return h("header", { class: "header" }, groupMenu(s), deviceMenu(s));
+}
+
+// groupMenu picks the Group this device serves. While an attached Node is
+// viewed it shows that Node's Group, and Groups switch only from this one.
+function groupMenu(s) {
+  const a = viewed(s);
+  if (a) {
+    return h("div", { class: "groupmenu" },
+      h("button", { disabled: true, title: `Groups switch on This Device. Choose ${nodeName(s)} on the right to switch them.` },
+        h("span", { class: "label" }, "Group"), h("span", { class: "name" }, s.EditGroup),
+        h("span", { class: `dot ${attachDot(a)}` }), h("span", { class: "online" }, ATTACH_STATE[a.State] ?? a.State)));
+  }
   const online = s.RosterSize ? `${s.Online} of ${s.RosterSize} devices online` : (s.TailnetUp ? "Online" : "Connecting…");
   const others = s.Groups.filter((g) => g.Alias !== s.Served);
   const menu = ui.menuOpen && h("div", { class: "dropdown", role: "menu" },
@@ -608,13 +638,47 @@ function header(s) {
     others.length > 0 && h("div", { class: "note" },
       `This device serves one Group at a time: while ${s.Served} is online, ${others.length === 1 ? others[0].Alias + " is" : "your other Groups are"} offline here. Choosing one switches to it.`),
     h("button", { class: "item add", role: "menuitem", onclick: () => { ui.menuOpen = false; ui.addingGroup = true; dismissProblem(); render(true); } }, "+ Add Group"));
-  return h("header", { class: "header" },
-    h("div", { class: "groupmenu" },
-      h("button", { "aria-haspopup": "menu", "aria-expanded": ui.menuOpen ? "true" : "false", onclick: () => { ui.menuOpen = !ui.menuOpen; render(true); } },
-        h("span", { class: "label" }, "Group"), h("span", { class: "name" }, s.Served),
-        h("span", { class: `dot ${onlineDot(s)}` }), h("span", { class: "online" }, online)),
-      menu),
-    h("div", { class: "who" }, "Device ", h("strong", {}, nodeName(s))));
+  return h("div", { class: "groupmenu" },
+    h("button", { "aria-haspopup": "menu", "aria-expanded": ui.menuOpen ? "true" : "false", onclick: () => { ui.menuOpen = !ui.menuOpen; ui.deviceOpen = false; render(true); } },
+      h("span", { class: "label" }, "Group"), h("span", { class: "name" }, s.Served),
+      h("span", { class: `dot ${onlineDot(s)}` }), h("span", { class: "online" }, online)),
+    menu);
+}
+
+// deviceMenu switches the screens between this device and the devices
+// attached to (ADR 0050), and attaches and detaches. Viewing one never
+// detaches it; a dot marks one with something that would have notified.
+function deviceMenu(s) {
+  const a = viewed(s);
+  const attaches = s.Attaches ?? [];
+  const close = () => { ui.deviceOpen = ui.attaching = false; };
+  const view = (id) => () => { close(); if (id !== (s.Viewing ?? "")) act("ViewNode", id); else render(true); };
+  const row = (id, name, dot, stateText, alert, extra) => h("div", { class: "itemrow" },
+    h("button", { class: "item", role: "menuitemradio", "aria-checked": id === (s.Viewing ?? "") ? "true" : "false", onclick: view(id) },
+      h("span", { class: `dot ${dot}` }), name,
+      alert && h("span", { class: "alert", "aria-label": "Needs you", title: "Something there needs you" }),
+      h("span", { class: "state" }, stateText)),
+    extra);
+  const attachList = ui.attaching && h("div", { class: "attachlist", role: "group", "aria-label": "Devices to attach to" },
+    (s.Attachable ?? []).length === 0
+      ? h("div", { class: "note" }, `No other device of ${s.Served} is online to attach to.`)
+      : (s.Attachable ?? []).map((n) => h("button", { class: "item", role: "menuitem", disabled: ui.busy, onclick: () => { close(); act("Attach", n.ID); } },
+        h("span", { class: "dot on" }), n.Name || n.ID.slice(0, 12), h("span", { class: "state" }, "Attach"))));
+  const menu = ui.deviceOpen && h("div", { class: "dropdown", role: "menu" },
+    row("", nodeName(s), "on", "This Device", false, null),
+    attaches.map((x) => row(x.ID, attachName(x), attachDot(x), ATTACH_STATE[x.State] ?? x.State, x.Alert,
+      h("button", { class: "detach", type: "button", disabled: ui.busy, title: `Detach from ${attachName(x)}: forget it here`, "aria-label": `Detach from ${attachName(x)}`,
+        onclick: () => { close(); act("Detach", x.ID); } }, "Detach"))),
+    attaches.length > 0 && h("div", { class: "note" }, "Choosing a device only changes what the screens show. Detach is the only thing that forgets one."),
+    s.View === "served" && (attachList
+      || h("button", { class: "item add", role: "menuitem", onclick: () => { ui.attaching = true; render(true); } }, "+ Attach…")));
+  return h("div", { class: "groupmenu devicemenu" },
+    h("button", { "aria-haspopup": "menu", "aria-expanded": ui.deviceOpen ? "true" : "false", onclick: () => { ui.deviceOpen = !ui.deviceOpen; ui.attaching = false; ui.menuOpen = false; render(true); } },
+      h("span", { class: "label" }, "Device"), h("span", { class: "name" }, a ? attachName(a) : nodeName(s)),
+      h("span", { class: `dot ${a ? attachDot(a) : "on"}` }),
+      attaches.some((x) => x.Alert) && h("span", { class: "alert", "aria-label": "An attached device needs you" }),
+      h("span", { class: "online" }, a ? ATTACH_STATE[a.State] ?? a.State : "This Device")),
+    menu);
 }
 
 // go opens a section page; focus is what on it to open, such as
@@ -637,7 +701,7 @@ function go(id, focus = null) {
 // pageLoading stands for page sec until its content is in: nothing of the
 // page itself, so it shows whole or not at all.
 function pageLoading(sec, s) {
-  const key = `${sec.id}\u0000${s.EditGroup}`;
+  const key = loadKey(sec.id, s);
   if (attempts.get(key) === "failed") {
     return h("main", { class: "page center" },
       h("p", { role: "alert" }, `${sec.label} could not be loaded.`),
@@ -655,27 +719,31 @@ function page(s) {
   // Talk is the served Group's, so it has no This Device / Group parts.
   if (sec.id === "talk") {
     return h("main", { class: "page talkpage" },
+      attachBanner(s),
       backupBanner(s),
       talkPage(go));
   }
   return h("main", { class: "page" },
     h("h1", {}, sec.label),
+    attachBanner(s),
     backupBanner(s),
     !GROUP_ONLY.has(sec.id) && h("section", { class: "part", "aria-label": "This Device" },
       h("header", {}, h("h2", {}, "This Device")),
       h("div", { class: "body" }, nodePart(sec, s))),
     !DEVICE_ONLY.has(sec.id) && h("section", { class: "part", "aria-label": "Group" },
       h("header", {}, h("h2", {}, "Group"), editTarget(s)),
-      !s.EditGroupServed && h("div", { class: "notice" }, `${s.EditGroup} is not online on this device. Changes here apply the next time it is.`),
+      !s.EditGroupServed && !s.Viewing && h("div", { class: "notice" }, `${s.EditGroup} is not online on this device. Changes here apply the next time it is.`),
       h("div", { class: "body" }, groupPart(sec, s))));
 }
 
 // nodePart is a section page's This Device part.
 function nodePart(sec, s) {
   switch (sec.id) {
-    case "settings": return nodeSettings(s);
+    case "settings": return [
+      s.Viewing && h("div", { class: "notice" }, `These are this computer's own app settings, not ${attachName(viewed(s))}'s.`),
+      nodeSettings(s)];
     case "agents": return agentsDevicePart();
-    case "vault": return vaultDevicePart();
+    case "vault": return vaultDevicePart(s);
     case "plugins": return pluginsDevicePart(go);
   }
   return h("p", { class: "placeholder" }, `${sec.label} for this device comes later.`);
@@ -686,7 +754,7 @@ function groupPart(sec, s) {
   switch (sec.id) {
     case "settings": return settingsPart();
     case "agents": return agentsGroupPart();
-    case "vault": return vaultGroupPart();
+    case "vault": return vaultGroupPart(s);
     case "triggers": return triggersGroupPart();
     case "networks": return networksGroupPart(go);
   }
@@ -697,7 +765,7 @@ function groupPart(sec, s) {
 // taken from the app. Dismissed, it stays away until the next Key or until
 // the app starts again: backupDismissed is the KeysMinted it was dismissed at.
 function backupBanner(s) {
-  if (!s.BackupDue || ui.backupDismissed === s.KeysMinted) return null;
+  if (!s.BackupDue || ui.backupDismissed === s.KeysMinted || refuses(s, "backup")) return null;
   const run = async () => {
     if (ui.backingUp) return;
     ui.backingUp = true;
@@ -718,9 +786,24 @@ function backupBanner(s) {
       onclick: () => { ui.backupDismissed = s.KeysMinted; render(true); } }, "\u00d7"));
 }
 
+// attachBanner says why the attached Node viewed cannot be reached now.
+// The view stays on it: nothing goes back to this device by itself.
+function attachBanner(s) {
+  const a = viewed(s);
+  if (!a || a.State === "attached") return null;
+  const what = a.State === "suspended"
+    ? `${attachName(a)} is attached in ${a.Group}, which this device is not serving now. Switch back to ${a.Group} to use it.`
+    : a.State === "connecting" ? `Attaching to ${attachName(a)}…`
+      : a.Problem?.Message ?? `${attachName(a)} can't be reached right now. DeFiOS keeps trying.`;
+  return h("div", { class: "backupbanner attachbanner", role: "status" },
+    h("div", { class: "text" }, h("strong", {}, `${attachName(a)} is ${(ATTACH_STATE[a.State] ?? a.State).toLowerCase()}`), h("span", {}, what)),
+    a.State === "unreachable" && h("button", { class: "btn", type: "button", disabled: ui.busy, onclick: () => act("Attach", a.ID) }, "Try again"));
+}
+
 // editTarget picks the Group the Group parts edit. The choice is kept
-// across pages.
+// across pages. An attached Node viewed is in one Group alone.
 function editTarget(s) {
+  if (s.Viewing) return h("span", { class: "chip" }, s.EditGroup);
   // A toast about the Group edited before is not about the one chosen.
   return h("select", { "aria-label": "Group to edit", onchange: (e) => { dismissScope(ui.page); act("SetEditGroup", e.target.value); } },
     s.Groups.map((g) => h("option", { value: g.Alias, selected: g.Alias === s.EditGroup },
@@ -802,10 +885,11 @@ function nodeSettings(s) {
 }
 
 document.addEventListener("click", (e) => {
-  if (ui.menuOpen && !e.target.closest(".groupmenu")) { ui.menuOpen = false; render(true); }
+  if (ui.menuOpen && !e.target.closest(".groupmenu:not(.devicemenu)")) { ui.menuOpen = false; render(true); }
+  if (ui.deviceOpen && !e.target.closest(".devicemenu")) { ui.deviceOpen = ui.attaching = false; render(true); }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && ui.menuOpen) { ui.menuOpen = false; render(true); }
+  if (e.key === "Escape" && (ui.menuOpen || ui.deviceOpen)) { ui.menuOpen = ui.deviceOpen = ui.attaching = false; render(true); }
 });
 // Typing into an onboarding or lock screen's form is fixing what its
 // Problem says: it goes at once, in place, as a redraw would drop what is
@@ -828,7 +912,7 @@ Events.On("talk:state", (ev) => {
 Events.On("app:notice", (ev) => {
   if (ev.data?.Group && state?.View === "served") {
     ui.page = "talk";
-    ui.menuOpen = false;
+    ui.menuOpen = ui.deviceOpen = ui.attaching = false;
     render(true);
   }
 });

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"strings"
 
+	"defios.com/internal/attach"
 	"defios.com/internal/backup"
 	"defios.com/internal/chainfill"
 	"defios.com/internal/cosl"
@@ -47,8 +48,35 @@ func problemOf(err error) *Problem {
 		notReached *node.NotReachedError
 		down       *node.NodesUnreachableError
 		taken      *node.LiveryTakenError
+		version    *attach.VersionError
 	)
 	switch {
+	// An Attach's refusals come before ErrUnreachable, which wraps the
+	// one a redial is turned away with.
+	case errors.Is(err, attach.ErrNotGranted):
+		return withDetail("not-granted", "That device has not let this one attach. Run `defios attach grant` there.", err)
+	case errors.Is(err, attach.ErrRevoked):
+		return withDetail("attach-revoked", "That device took back its grant to attach.", err)
+	case errors.Is(err, attach.ErrHostStopped):
+		return withDetail("attach-host-stopped", "That device stopped serving the Group. DeFiOS attaches again once it is back.", err)
+	case errors.As(err, &version):
+		where := "this device"
+		if version.Host < version.Attacher {
+			where = "that device"
+		}
+		return withDetail("attach-version", fmt.Sprintf("The two devices run different versions of DeFiOS. Update it on %s.", where), err)
+	case errors.Is(err, attach.ErrUnauthenticated), errors.Is(err, attach.ErrHostUnauthenticated):
+		return withDetail("attach-unauthenticated", "The two devices could not prove who they are to each other. Check both are on the Group's Roster.", err)
+	case errors.Is(err, node.ErrNotOverAttach):
+		return withDetail("not-over-attach", "That can only be done on that device itself.", err)
+	case errors.Is(err, node.ErrNotAttachable):
+		return withDetail("not-attachable", "That device is not one of this Group's to attach to.", err)
+	case errors.Is(err, node.ErrSuspended):
+		return withDetail("attach-suspended", "That device is attached in another Group. Switch back to that Group to use it.", err)
+	case errors.Is(err, node.ErrUnreachable):
+		return withDetail("attach-unreachable", "That device can't be reached right now. DeFiOS keeps trying.", err)
+	case errors.Is(err, node.ErrDetached):
+		return withDetail("detached", "That device is no longer attached.", err)
 	case errors.As(err, &down):
 		names := make([]string, len(down.Nodes))
 		for i, n := range down.Nodes {

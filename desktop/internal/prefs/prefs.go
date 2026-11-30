@@ -48,6 +48,17 @@ type Prefs struct {
 	// Width and Height are the window's size when it was last hidden.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
+	// Attaches are the Nodes the app is attached to (ADR 0050), to attach
+	// again when this Node next serves their Group. Only who and in which
+	// Group: never the Node directory, never a Backup.
+	Attaches []Attach `json:"attaches,omitempty"`
+}
+
+// Attach is an Attach remembered: the attached Node and the Group, by ID,
+// it was attached in.
+type Attach struct {
+	NodeID  string `json:"node_id"`
+	GroupID string `json:"group_id"`
 }
 
 // Theme picks the app's colours.

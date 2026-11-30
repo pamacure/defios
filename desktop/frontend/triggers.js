@@ -41,6 +41,17 @@ const NODE_IDS = "\u0000ids";
 const KINDS = { agent: "Agent", exec: "Exec", webhook: "Webhook" };
 
 export const triggersGroupPart = () => mount;
+let epoch = 0; // bumped as the Node viewed changes, so a read from before lands nowhere
+
+// triggersForget drops the view, as the Node viewed changes: the page loads
+// anew for the one viewed now.
+export function triggersForget() {
+  epoch++;
+  tv = null;
+  group = loading = "";
+  pending = null;
+}
+
 // triggersReady: the view for s.EditGroup is loaded, as served or not.
 export const triggersReady = (s) => !!tv && group === s.EditGroup && tv.Served === s.EditGroupServed;
 
@@ -66,8 +77,9 @@ export function triggersLoad(s) {
 export async function triggersRefresh() {
   if (!tv || loading || busy) return;
   const g = group;
+  const at = epoch;
   const next = await call("Triggers");
-  if (!next || next.Group !== g || g !== group || busy) return;
+  if (at !== epoch || !next || next.Group !== g || g !== group || busy) return;
   if (mount.contains(document.activeElement)) return;
   if (open.size || toml || deleting) {
     const choices = (v) => JSON.stringify([v.Handles, v.Keys, v.Included]);
@@ -82,6 +94,7 @@ export async function triggersRefresh() {
 }
 
 async function load(g) {
+  const at = epoch;
   loading = g;
   let next;
   try {
@@ -89,7 +102,7 @@ async function load(g) {
   } finally {
     loading = "";
   }
-  if (!next || next.Group !== g) return;
+  if (at !== epoch || !next || next.Group !== g) return;
   if (g !== group || next.Served !== tv?.Served) {
     open.clear();
     drafts.clear();

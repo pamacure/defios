@@ -35,6 +35,17 @@ export function settingsPart() {
   return mount;
 }
 
+let epoch = 0; // bumped as the Node viewed changes, so a read from before lands nowhere
+
+// settingsForget drops the view, as the Node viewed changes: the page
+// loads anew for the one viewed now.
+export function settingsForget() {
+  epoch++;
+  gv = rv = null;
+  loading = rosterLoading = formGroup = "";
+  pending = null;
+}
+
 // settingsReady: the settings for s.EditGroup are loaded, so the page can
 // show whole. The devices need not be: they say they are being checked.
 export const settingsReady = (s) => gv?.Group === s.EditGroup;
@@ -53,14 +64,16 @@ export function settingsLoad(s) {
 export async function settingsRefresh() {
   if (!gv || loading || busy) return;
   const g = gv.Group;
+  const at = epoch;
   loadRoster(g);
   const next = await call("GroupSettings");
-  if (!next || next.Group !== g || gv.Group !== g || busy) return;
+  if (at !== epoch || !next || next.Group !== g || gv.Group !== g || busy) return;
   unreadable = !!next.Problem;
   show(next, false);
 }
 
 async function load(group) {
+  const at = epoch;
   loading = group;
   loadRoster(group);
   let next;
@@ -69,7 +82,7 @@ async function load(group) {
   } finally {
     loading = "";
   }
-  if (!next || next.Group !== group) return;
+  if (at !== epoch || !next || next.Group !== group) return;
   if (rv && rv.Group !== group) rv = null;
   unreadable = !!next.Problem;
   show(next, true);
@@ -79,6 +92,7 @@ async function load(group) {
 // tailnet, and shows it once in.
 async function loadRoster(group) {
   if (rosterLoading === group) return;
+  const at = epoch;
   rosterLoading = group;
   let next;
   try {
@@ -88,7 +102,7 @@ async function loadRoster(group) {
   } finally {
     if (rosterLoading === group) rosterLoading = "";
   }
-  if (!next || next.Group !== group) return;
+  if (at !== epoch || !next || next.Group !== group) return;
   rv = next;
   if (gv?.Group === group) drawStatus();
 }

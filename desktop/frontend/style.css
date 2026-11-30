@@ -163,8 +163,6 @@ textarea.field[rows="1"]::placeholder { white-space: nowrap; overflow: hidden; t
 .rail button:hover .tip, .rail button:focus-visible .tip { opacity: 1; }
 
 .header { background: var(--surface); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 16px; }
-.header .who { color: var(--muted); font-size: 13px; }
-.header .who strong { color: var(--text); font-weight: 600; }
 
 .groupmenu { position: relative; }
 .groupmenu > button { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
@@ -180,6 +178,16 @@ textarea.field[rows="1"]::placeholder { white-space: nowrap; overflow: hidden; t
 .dropdown .item .state { margin-left: auto; color: var(--muted); font-size: 12px; }
 .dropdown .note { color: var(--muted); font-size: 12px; padding: 8px 10px; border-top: 1px solid var(--line); margin-top: 4px; line-height: 1.4; }
 .dropdown .add { color: var(--accent-strong); font-weight: 600; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-s) var(--radius-s); margin-top: 4px; }
+/* The device switcher: the Group picker's twin, on the right. */
+.devicemenu .dropdown { left: auto; right: 0; }
+.groupmenu > button:disabled { cursor: default; }
+.dropdown .itemrow { display: flex; align-items: center; gap: 4px; }
+.dropdown .itemrow .item { flex: 1; min-width: 0; }
+.dropdown .detach { flex: none; border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 8px; border-radius: var(--radius-s); cursor: pointer; }
+.dropdown .detach:hover { background: var(--bg); color: var(--danger); }
+.dropdown .attachlist { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.dropdown .attachlist .note { border-top: 0; margin-top: 0; }
+.alert { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); flex: none; }
 
 .page { overflow: auto; padding: 24px 28px; }
 .page h1 { margin: 0 0 20px; font-size: 20px; font-weight: 600; }

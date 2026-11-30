@@ -88,6 +88,9 @@ type Deps struct {
 	HookGrace time.Duration
 	// OnChange receives every new State, from any goroutine.
 	OnChange func(State)
+	// Attach attaches to nodeID, a Roster Node of the Group host serves,
+	// as node.Host's Attach (ADR 0050).
+	Attach func(ctx context.Context, host Node, nodeID string) (AttachedNode, error)
 	// OnTalk receives every new TalkState, from any goroutine.
 	OnTalk func(TalkState)
 	// RetryEvery is how often a Node another process serves is checked
@@ -163,6 +166,18 @@ type State struct {
 	// KeysMinted counts the Keys minted since the app started, so a
 	// dismissed "Back up now" shows again for the next one.
 	KeysMinted int
+
+	// Viewing is the attached Node the screens work against, by Node ID;
+	// "" for the Node the app hosts (ADR 0050).
+	Viewing string
+	// Attaches are the Nodes attached to, in the order attached.
+	Attaches []Attach
+	// Attachable are the served Group's online Roster Nodes not attached
+	// to, while a Group serves.
+	Attachable []NodeInfo
+	// Refused are the operations an Attach refuses, which the screens
+	// hide while Viewing is set: see the Refused constants.
+	Refused []string
 }
 
 // Restored is what follows a Restore.
@@ -241,6 +256,12 @@ type Shell struct {
 
 	talk   *talk
 	notify *notifier
+	// attaches are the Nodes attached to, and viewing the one the screens
+	// work against, "" for the hosted one. roster is the served Group's
+	// Roster as last reported.
+	attaches []*attachment
+	viewing  string
+	roster   []node.RosterNode
 	// plugins is the Plugin install or update the Plugins page previews.
 	plugins pluginStages
 }
@@ -264,7 +285,11 @@ func New(d Deps) *Shell {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Shell{d: d, ctx: ctx, cancel: cancel, st: State{View: ViewStarting}, talk: newTalk(ctx, d.OnTalk)}
-	s.notify = newNotifier(s)
+	s.notify = newNotifier(s, func(n Notice) {
+		if s.Prefs().Notifications() {
+			s.d.Notify(n)
+		}
+	})
 	return s
 }
 
@@ -309,6 +334,7 @@ func (s *Shell) Refresh() State {
 
 // open (re)opens the Node and routes. s.op is held.
 func (s *Shell) open() {
+	s.dropAttaches()
 	s.mu.Lock()
 	if s.stopNode != nil {
 		s.stopNode()
@@ -341,7 +367,7 @@ func (s *Shell) open() {
 // route shows the screen for a Node that serves nothing in this app, with
 // problem.
 func (s *Shell) route(problem *Problem) {
-	n := s.node()
+	n := s.host()
 	groups, err := s.groups(n)
 	if err != nil {
 		s.set(func(st *State) { st.View, st.Problem = ViewLocked, problemOf(err) })
@@ -361,7 +387,22 @@ func (s *Shell) route(problem *Problem) {
 	})
 }
 
+// node is the Node the screens work against: the attached Node viewed,
+// nil while it was never reached, else the hosted Node.
 func (s *Shell) node() Node {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a := s.viewed(); a != nil {
+		if a.n == nil {
+			return nil
+		}
+		return a.n
+	}
+	return s.n
+}
+
+// host is the Node the app hosts.
+func (s *Shell) host() Node {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.n
@@ -422,7 +463,7 @@ func (s *Shell) retry() {
 			return
 		case <-tick.C:
 		}
-		if errors.Is(s.node().Check(s.State().Selected), node.ErrServedElsewhere) {
+		if errors.Is(s.host().Check(s.State().Selected), node.ErrServedElsewhere) {
 			continue
 		}
 		s.op.Lock()
@@ -489,7 +530,7 @@ func (s *Shell) follow(ctx context.Context, n Node, events <-chan node.Event) {
 		s.work.Go(func() {
 			s.op.Lock()
 			defer s.op.Unlock()
-			if ctx.Err() == nil && s.node() == n {
+			if ctx.Err() == nil && s.host() == n {
 				s.apply(n.Status())
 			}
 		})
@@ -507,12 +548,13 @@ func (s *Shell) apply(st node.Status) {
 		groups := s.st.Groups
 		remember := s.p.LastGroup != st.Group
 		s.p.LastGroup = st.Group
+		s.roster = st.Roster
 		s.mu.Unlock()
 		if remember {
 			s.persist()
 		}
 		if changed {
-			if listed, err := s.groups(s.node()); err == nil {
+			if listed, err := s.groups(s.host()); err == nil {
 				groups = listed
 			}
 		}
@@ -549,9 +591,17 @@ func (s *Shell) apply(st node.Status) {
 			s.mu.Unlock()
 			time.AfterFunc(s.d.ConnectWindow, func() { s.connected(n) })
 		}
-		if forming == nil {
-			s.talk.serve(s.node(), s.State().Node.ID, st.Group, st)
-		} else {
+		if forming == nil && changed {
+			s.restoreAttaches(st.Group)
+		}
+		switch {
+		case s.State().Viewing != "":
+			if changed {
+				s.serveTalk()
+			}
+		case forming == nil:
+			s.talk.serve(s.host(), s.State().Node.ID, st.Group, st)
+		default:
 			s.talk.stop()
 		}
 		return
@@ -594,7 +644,7 @@ func (s *Shell) Unlock(group, passphrase string) State {
 
 // unlock is Unlock with s.op held.
 func (s *Shell) unlock(group, passphrase string) State {
-	n := s.node()
+	n := s.host()
 	if n == nil {
 		return s.State()
 	}
@@ -632,7 +682,7 @@ func (s *Shell) unlock(group, passphrase string) State {
 func (s *Shell) Lock() State {
 	s.op.Lock()
 	defer s.op.Unlock()
-	n := s.node()
+	n := s.host()
 	if n == nil {
 		return s.State()
 	}
@@ -646,7 +696,7 @@ func (s *Shell) Lock() State {
 func (s *Shell) Switch(group string) State {
 	s.op.Lock()
 	defer s.op.Unlock()
-	n := s.node()
+	n := s.host()
 	from := s.State().Served
 	if n == nil || from == group {
 		return s.State()
@@ -855,6 +905,7 @@ func (s *Shell) forget() {
 	s.pass = ""
 	s.mu.Unlock()
 	s.talk.stop()
+	s.suspendUnreached("")
 }
 
 // Close locks the Node and stops the Shell, as the app quits. It returns
@@ -864,7 +915,8 @@ func (s *Shell) Close() {
 	// Stop following first, so the Lock below routes nothing.
 	s.cancel()
 	s.plugins.drop()
-	if n := s.node(); n != nil {
+	s.dropAttaches()
+	if n := s.host(); n != nil {
 		if err := n.Lock(); err != nil {
 			s.fail(problemOf(err))
 		}
@@ -892,12 +944,13 @@ func (s *Shell) set(change func(*State)) {
 	change(&s.st)
 	st := &s.st
 	// The edit target is the Group chosen, while the Node has it, else
-	// the one served.
+	// the one served; an attached Node's own Group while one is viewed.
 	st.EditGroup = st.Served
 	if s.edit != "" && hasGroup(st.Groups, s.edit) {
 		st.EditGroup = s.edit
 	}
 	st.EditGroupServed = st.EditGroup != "" && st.EditGroup == st.Served
+	s.attachState(st)
 	st.PassphraseHeld = s.pass != ""
 	if st.View != ViewForming {
 		st.Forming = nil

@@ -64,6 +64,16 @@ func TestAnAttachedNodeActsAsTheNodeAttachedTo(t *testing.T) {
 		}
 		return nil
 	})
+	// Calls the desktop's screens make beyond the CLI's cross too.
+	if err := n.MarkRead(ctx, "alpha", node.GroupTalk, 1); err != nil {
+		t.Fatalf("MarkRead = %v", err)
+	}
+	if runs, err := n.JobRuns(ctx, "alpha", "", 5); err != nil || len(runs) != 0 {
+		t.Fatalf("JobRuns = %+v, %v; want none", runs, err)
+	}
+	if _, err := n.JobRun(ctx, "alpha", 999); !errors.Is(err, node.ErrNoJobRun) {
+		t.Fatalf("JobRun(999) = %v; want ErrNoJobRun", err)
+	}
 	if _, err := n.Jobs(ctx, "beta"); !errors.Is(err, node.ErrUnknownGroup) {
 		t.Fatalf("Jobs(beta) = %v; want ErrUnknownGroup", err)
 	}
@@ -248,7 +258,7 @@ func TestDetachingEndsTheAttach(t *testing.T) {
 // errors the in-process Host returns.
 func TestTypedErrorsCrossAnAttach(t *testing.T) {
 	roundTrip := func(err error) error { return node.DecodeAttachError(node.EncodeAttachError(err)) }
-	for _, s := range []error{node.ErrAlreadyDefined, node.ErrNotDefined, node.ErrNoJob, node.ErrUnknownProfile, node.ErrLocked} {
+	for _, s := range []error{node.ErrAlreadyDefined, node.ErrNotDefined, node.ErrNoJob, node.ErrNoJobRun, node.ErrUnknownProfile, node.ErrLocked} {
 		if got := roundTrip(fmt.Errorf("wrapped: %w", s)); !errors.Is(got, s) || got.Error() != "wrapped: "+s.Error() {
 			t.Errorf("%v crossed as %v", s, got)
 		}

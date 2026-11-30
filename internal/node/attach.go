@@ -90,6 +90,9 @@ var attachPolicies = map[string]attachPolicy{
 	"EditNetwork": attachInGroup, "RemoveNetwork": attachInGroup,
 	"GroupSettings": attachInGroup, "EditGroupSettings": attachInGroup,
 	"Usage": attachInGroup, "TokenUsage": attachInGroup,
+	"MarkRead": attachInGroup, "SignRuns": attachInGroup, "TransferTx": attachInGroup,
+	"SetIncludedAgents": attachInGroup, "ProviderModels": attachInGroup,
+	"JobRuns": attachInGroup, "JobRun": attachInGroup,
 }
 
 // The calls on a PluginStage a StagePlugin* call returned over an Attach,
@@ -478,6 +481,7 @@ var attachSentinels = []struct {
 	{"already_defined", ErrAlreadyDefined},
 	{"not_defined", ErrNotDefined},
 	{"no_job", ErrNoJob},
+	{"no_job_run", ErrNoJobRun},
 }
 
 // Typed errors whose fields cross an Attach as the error's Detail.
