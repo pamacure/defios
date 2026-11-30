@@ -658,6 +658,14 @@ func fakeConversationSend(t *testing.T, dir string) *atomic.Value {
 			w.Write([]byte(`{}`))
 		})
 	}
+	for _, path := range []string{"/v1/session/start", "/v1/session/accept", "/v1/session/abort"} {
+		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			body.Store(string(b))
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(`{"session_id":"` + strings.Repeat("cd", 32) + `","status":"open","curve":"ecdsa","t":2,"n":2}`))
+		})
+	}
 	srv := &http.Server{Handler: mux}
 	go srv.Serve(l)
 	t.Cleanup(func() { srv.Close() })
@@ -1060,10 +1068,10 @@ func TestDefiosDepthIsTheDepthAJobWritesAt(t *testing.T) {
 	}
 }
 
-// Under an exec Job, conversation send and sign propose, accept and
-// refuse hand serve DEFIOS_JOB_RUN, the token naming the Job's Job Run, so
-// serve records the message or what was done to the request on it; a
-// person's hand none.
+// Under an exec Job, conversation send, sign propose, accept and refuse,
+// and session start, accept and abort hand serve DEFIOS_JOB_RUN, the token
+// naming the Job's Job Run, so serve records the message or what was done
+// to the request or Session on it; a person's hand none.
 func TestConversationSendAndSignProposeHandServeTheJobRun(t *testing.T) {
 	dir := t.TempDir()
 	mustInit(t, dir)
@@ -1073,6 +1081,10 @@ func TestConversationSendAndSignProposeHandServeTheJobRun(t *testing.T) {
 	propose := []string{"--dir", dir, "sign", "propose", "--key", "ecdsa:02", "--reason", "pay", "--transactions", "-"}
 	accept := []string{"--dir", dir, "sign", "accept", "abcd"}
 	refuse := []string{"--dir", dir, "sign", "refuse", "abcd", "--reason", "no"}
+	sid := strings.Repeat("cd", 32)
+	start := []string{"--dir", dir, "session", "start", "--curve", "ecdsa", "--t", "2"}
+	sessionAccept := []string{"--dir", dir, "session", "accept", sid}
+	abort := []string{"--dir", dir, "session", "abort", sid, "--reason", "no"}
 	for _, c := range []struct {
 		env  map[string]string
 		args []string
@@ -1086,6 +1098,12 @@ func TestConversationSendAndSignProposeHandServeTheJobRun(t *testing.T) {
 		{nil, accept, nil},
 		{map[string]string{"DEFIOS_JOB_RUN": "7-123"}, refuse, "7-123"},
 		{nil, refuse, nil},
+		{map[string]string{"DEFIOS_JOB_RUN": "7-123"}, start, "7-123"},
+		{nil, start, nil},
+		{map[string]string{"DEFIOS_JOB_RUN": "7-123"}, sessionAccept, "7-123"},
+		{nil, sessionAccept, nil},
+		{map[string]string{"DEFIOS_JOB_RUN": "7-123"}, abort, "7-123"},
+		{nil, abort, nil},
 	} {
 		if r := run(t, c.env, txs, c.args...); r.code != 0 {
 			t.Fatalf("%v: exit %d: %s", c.args, r.code, r.stderr)

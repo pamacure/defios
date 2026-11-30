@@ -139,6 +139,12 @@ func (r *jobRuns) sign(token, act, msgID string) {
 	r.record(token, func(run *JobRun) { run.Signs = append(run.Signs, jobrun.Sign{Act: act, MsgID: msgID}) })
 }
 
+// session records act on keygen Session id, done with token, on the Job
+// Run token names, as sign does an act on a Sign Request.
+func (r *jobRuns) session(token, act, id string) {
+	r.record(token, func(run *JobRun) { run.Sessions = append(run.Sessions, jobrun.Session{Act: act, SessionID: id}) })
+}
+
 // record adds what add does to the Job Run token names, if it is kept.
 func (r *jobRuns) record(token string, add func(*JobRun)) {
 	id, ok := jobrun.TokenID(token)

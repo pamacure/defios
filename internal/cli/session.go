@@ -104,7 +104,7 @@ func runSessionStart(cmd *cobra.Command, g *globals, curve string, t int, alias,
 	if err != nil {
 		return err
 	}
-	sum, err := h.StartKeygen(cmd.Context(), node.ServedGroup, node.Keygen{Curve: curve, T: t, Alias: alias, NetworkType: networkType})
+	sum, err := h.StartKeygen(cmd.Context(), node.ServedGroup, node.Keygen{Curve: curve, T: t, Alias: alias, NetworkType: networkType, JobRun: g.app.Getenv("DEFIOS_JOB_RUN")})
 	if err != nil {
 		return sessionCallError(err)
 	}
@@ -127,7 +127,7 @@ func runSessionAccept(cmd *cobra.Command, g *globals, hexID, alias string) error
 	if err != nil {
 		return err
 	}
-	if err := h.AcceptSession(cmd.Context(), node.ServedGroup, id.String(), alias); err != nil {
+	if err := h.AcceptSession(cmd.Context(), node.ServedGroup, id.String(), alias, g.app.Getenv("DEFIOS_JOB_RUN")); err != nil {
 		return sessionCallError(err)
 	}
 	if g.json {
@@ -148,7 +148,7 @@ func runSessionAbort(cmd *cobra.Command, g *globals, hexID, reason string) error
 	if err != nil {
 		return err
 	}
-	if err := h.AbortSession(cmd.Context(), node.ServedGroup, id.String(), reason); err != nil {
+	if err := h.AbortSession(cmd.Context(), node.ServedGroup, id.String(), reason, g.app.Getenv("DEFIOS_JOB_RUN")); err != nil {
 		return sessionCallError(err)
 	}
 	if g.json {

@@ -256,13 +256,13 @@ func TestSessionStartProposesAnAliasOrRefusesItAppendingNothing(t *testing.T) {
 	writeConfig(t, file, "alias = \"Cold\"\n")
 
 	for _, bad := range []string{"cOLD", " spaced", "a\x01b", strings.Repeat("x", 64)} {
-		if _, err := a.client().SessionStart(ctx, "ecdsa", 2, bad, ""); !errors.Is(err, serve.ErrBadAlias) {
+		if _, err := a.client().SessionStart(ctx, "ecdsa", 2, bad, "", ""); !errors.Is(err, serve.ErrBadAlias) {
 			t.Errorf("%q: err = %v", bad, err)
 		}
 	}
 	// A config.toml that did not read might hold the alias, so it refuses too.
 	writeConfig(t, file, "alias = \n")
-	if _, err := a.client().SessionStart(ctx, "ecdsa", 2, "Warm", ""); err == nil || !strings.Contains(err.Error(), file) {
+	if _, err := a.client().SessionStart(ctx, "ecdsa", 2, "Warm", "", ""); err == nil || !strings.Contains(err.Error(), file) {
 		t.Errorf("broken config.toml: err = %v", err)
 	}
 	if got := len(sessionStarts(t, a)); got != 1 {
@@ -270,7 +270,7 @@ func TestSessionStartProposesAnAliasOrRefusesItAppendingNothing(t *testing.T) {
 	}
 	writeConfig(t, file, "alias = \"Cold\"\n")
 
-	sum, err := a.client().SessionStart(ctx, "ecdsa", 2, "Cafe\u0301", "")
+	sum, err := a.client().SessionStart(ctx, "ecdsa", 2, "Cafe\u0301", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

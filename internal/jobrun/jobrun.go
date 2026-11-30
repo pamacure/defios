@@ -70,6 +70,10 @@ type Run struct {
 	// order, queued ones included. An agent Job's are in its run's
 	// Transcript.
 	Signs []Sign `json:"signs,omitempty"`
+	// Sessions are what an exec Job did to keygen Sessions with that
+	// token, in order (ADR 0049). An agent Job's are in its run's
+	// Transcript.
+	Sessions []Session `json:"sessions,omitempty"`
 }
 
 // Sign is one Sign Request an exec Job acted on: proposed, accepted or
@@ -79,11 +83,21 @@ type Sign struct {
 	MsgID string `json:"msg_id"`
 }
 
-// Acts of a Sign.
+// Session is one keygen Session an exec Job acted on: started, accepted
+// or aborted, by Act, and its hex Session ID.
+type Session struct {
+	Act       string `json:"act"`
+	SessionID string `json:"session_id"`
+}
+
+// Acts of a Sign: Propose, Accept and Refuse. Acts of a Session: Start,
+// Accept and Abort.
 const (
 	Propose = "propose"
 	Accept  = "accept"
 	Refuse  = "refuse"
+	Start   = "start"
+	Abort   = "abort"
 )
 
 // Token names r to the exec Job it runs, as DEFIOS_JOB_RUN: its ID and

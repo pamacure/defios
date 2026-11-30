@@ -332,14 +332,14 @@ func (n *fakeNode) mint(id string) node.Key {
 	return k
 }
 
-func (n *fakeNode) AcceptSession(_ context.Context, group, id, alias string) error {
+func (n *fakeNode) AcceptSession(_ context.Context, group, id, alias, _ string) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.tk().accepted = append(n.tk().accepted, id)
 	return nil
 }
 
-func (n *fakeNode) AbortSession(_ context.Context, group, id, reason string) error {
+func (n *fakeNode) AbortSession(_ context.Context, group, id, reason, _ string) error {
 	n.mu.Lock()
 	t := n.tk()
 	t.aborted = append(t.aborted, id)

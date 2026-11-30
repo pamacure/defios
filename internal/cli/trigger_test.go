@@ -275,7 +275,8 @@ func jobRunsNode(t *testing.T) string {
 		{
 			{Trigger: "greeted", Event: greeted, Fired: at, Job: "say", Kind: "exec", State: jobrun.OK, Started: at, Ended: at.Add(time.Second),
 				Output:   trigger.Output{Exec: &trigger.ExecOutput{Command: []string{"sh", "-c", "echo said"}, ExitCode: &zero, Stdout: "said\n"}},
-				Messages: []string{"ab12", "cd34"}},
+				Messages: []string{"ab12", "cd34"}, Signs: []jobrun.Sign{{Act: jobrun.Accept, MsgID: "ef56"}},
+				Sessions: []jobrun.Session{{Act: jobrun.Start, SessionID: "0a0b"}, {Act: jobrun.Abort, SessionID: "0a0b"}}},
 			{Trigger: "greeted", Event: greeted, Fired: at, Job: "fail", Kind: "exec", State: jobrun.Failed, Error: "exit status 1", Started: at, Ended: at,
 				Output: trigger.Output{Exec: &trigger.ExecOutput{Command: []string{"false"}, ExitCode: &one, Stderr: "no\n"}}},
 			{Trigger: "greeted", Event: greeted, Fired: at, Job: "after", Kind: "exec", State: jobrun.NotRun},
@@ -332,7 +333,8 @@ func TestTriggerRunShowsAJobRun(t *testing.T) {
 	for id, wants := range map[string][]string{
 		"2": {"Job Run 2", "hook greeted on app.freeform at seq 7", "fail (exec)", "failed: exit status 1",
 			"started    2026-11-19T10:00:00Z", "command    false", "exit code  1", "stderr\n  no\n"},
-		"1": {"stdout\n  said\n", "ended      2026-11-19T10:00:01Z", "messages\n  ab12\n  cd34\n"},
+		"1": {"stdout\n  said\n", "ended      2026-11-19T10:00:01Z", "messages\n  ab12\n  cd34\n", "sign requests\n  accept ef56\n",
+			"sessions\n  start 0a0b\n  abort 0a0b\n"},
 		"4": {"schedule daily for 2026-11-19T11:00:00Z", "summary (agent)", "agent      @auditor in Group-level talk", "chain      c0ffee"},
 		"6": {"trigger    run by hand\n"},
 		"7": {"trigger    run by hand on request.open\n"},

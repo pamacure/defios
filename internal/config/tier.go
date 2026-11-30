@@ -28,7 +28,8 @@ var KeyTools = []string{ToolSignList, ToolSignInspect, ToolSignPropose, ToolSign
 // and skill_load, in neither list, have no tier.
 var GroupTools = []string{ToolJobList, ToolJobAdd, ToolJobEdit, ToolJobDelete, ToolHookList, ToolHookAdd, ToolHookEdit, ToolHookDelete,
 	ToolScheduleList, ToolScheduleAdd, ToolScheduleEdit, ToolScheduleDelete, ToolJobRuns, ToolKeyList,
-	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete, ToolProviderList, ToolProviderModels, ToolPluginList, ToolSecretList}
+	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete, ToolProviderList, ToolProviderModels, ToolPluginList, ToolSecretList,
+	ToolSessionStart, ToolSessionAccept, ToolSessionAbort, ToolSessionList}
 
 // String names t as a refusal does: Key, Group or untiered.
 func (t Tier) String() string {

@@ -211,6 +211,12 @@ func TestGrantsProvidersAndRefusedEditsOnTheAgentsPage(t *testing.T) {
 		t.Fatalf("group_inspect is not listed untiered: %+v", v.Catalog)
 	}
 	agentsOK(t, "grant group_inspect beside a Key Tool", alice.GrantAgent("auditor", "group_inspect", nil))
+	// The keygen Session Tools are listed under the Group tier (ADR 0049).
+	for _, tool := range []string{"session_start", "session_accept", "session_abort", "session_list"} {
+		if !slices.Contains(v.Catalog.GroupTools, tool) || !slices.Contains(v.Catalog.Tools, tool) {
+			t.Errorf("%s is not listed as a Group Tool: %+v", tool, v.Catalog.GroupTools)
+		}
+	}
 	// A Tool of the other tier is refused (ADR 0046), job_list standing in
 	// for a Group Tool.
 	tools, groupTools := config.Tools, config.GroupTools

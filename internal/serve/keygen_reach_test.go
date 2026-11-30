@@ -75,7 +75,7 @@ func TestSessionStartRefusesWhileARosterNodeIsUnreachable(t *testing.T) {
 	offline(c)
 	ctx := context.Background()
 
-	_, err := a.client().SessionStart(ctx, "ecdsa", 2, "", "")
+	_, err := a.client().SessionStart(ctx, "ecdsa", 2, "", "", "")
 	var down *serve.NodesUnreachableError
 	if !errors.As(err, &down) || !errors.Is(err, serve.ErrNodesUnreachable) {
 		t.Fatalf("err = %v; want NodesUnreachableError", err)
@@ -97,7 +97,7 @@ func TestSessionStartGoesOnWithEveryRosterNodeReachable(t *testing.T) {
 	ctx := context.Background()
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		_, err := a.client().SessionStart(ctx, "ecdsa", 2, "", "")
+		_, err := a.client().SessionStart(ctx, "ecdsa", 2, "", "", "")
 		if err == nil {
 			break
 		}

@@ -158,6 +158,11 @@ func runTriggerRun(ctx context.Context, g *globals, arg string) error {
 		signs[i] = sg.Act + " " + sg.MsgID
 	}
 	block("sign requests", strings.Join(signs, "\n"))
+	sessions := make([]string, len(r.Sessions))
+	for i, sn := range r.Sessions {
+		sessions[i] = sn.Act + " " + sn.SessionID
+	}
+	block("sessions", strings.Join(sessions, "\n"))
 	fmt.Fprint(g.app.Stdout, b.String())
 	return nil
 }

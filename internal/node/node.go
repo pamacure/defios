@@ -110,8 +110,8 @@ type Node interface {
 	SetKeyAlias(ctx context.Context, group, query, alias string) (Key, error)
 	SetKeyNetworkType(ctx context.Context, group, query, typ string) (Key, error)
 	StartKeygen(ctx context.Context, group string, k Keygen) (Session, error)
-	AcceptSession(ctx context.Context, group, id, alias string) error
-	AbortSession(ctx context.Context, group, id, reason string) error
+	AcceptSession(ctx context.Context, group, id, alias, jobRun string) error
+	AbortSession(ctx context.Context, group, id, reason, jobRun string) error
 	Sessions(ctx context.Context, group string) ([]Session, error)
 	InspectSession(ctx context.Context, group, id string) (SessionDetail, error)
 

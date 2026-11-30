@@ -70,7 +70,7 @@ func keyed(t *testing.T, aliceExtra, bobExtra string) (alice, bob *member, key s
 		started, err = alice.h.StartKeygen(ctx, "alpha", node.Keygen{Curve: "ecdsa", T: 2})
 		return err
 	})
-	retry(t, func() error { return bob.h.AcceptSession(ctx, "alpha", started.SessionID, "") })
+	retry(t, func() error { return bob.h.AcceptSession(ctx, "alpha", started.SessionID, "", "") })
 	for _, mb := range []*member{alice, bob} {
 		retry(t, func() error {
 			keys, err := mb.h.Keys(ctx, "alpha", nil)

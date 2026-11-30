@@ -127,6 +127,11 @@ const (
 	// The catalog Tools, read-only (ADR 0048): what a profile may grant.
 	ToolPluginList = "plugin_list"
 	ToolSecretList = "secret_list"
+	// The keygen Session Tools (ADR 0049): each refuses a signing Session.
+	ToolSessionStart  = "session_start"
+	ToolSessionAccept = "session_accept"
+	ToolSessionAbort  = "session_abort"
+	ToolSessionList   = "session_list"
 )
 
 // ToolGroupInspect reads the Group's status and which Roster Nodes are
@@ -141,7 +146,8 @@ const ToolSkillLoad = "skill_load"
 var Tools = []string{ToolTalkWrite, ToolTalkRead, ToolTalkSummon, ToolTalkParties, ToolSignList, ToolSignInspect, ToolSignPropose, ToolSignAccept, ToolSignRefuse, ToolChainFill, ToolKeyAddress,
 	ToolJobList, ToolJobAdd, ToolJobEdit, ToolJobDelete, ToolHookList, ToolHookAdd, ToolHookEdit, ToolHookDelete,
 	ToolScheduleList, ToolScheduleAdd, ToolScheduleEdit, ToolScheduleDelete, ToolJobRuns, ToolKeyList,
-	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete, ToolProviderList, ToolProviderModels, ToolPluginList, ToolSecretList, ToolGroupInspect}
+	ToolProfileList, ToolProfileAdd, ToolProfileEdit, ToolProfileDelete, ToolProviderList, ToolProviderModels, ToolPluginList, ToolSecretList,
+	ToolSessionStart, ToolSessionAccept, ToolSessionAbort, ToolSessionList, ToolGroupInspect}
 
 // ValidateTool refuses a name that is no built-in Tool.
 func ValidateTool(name string) error {

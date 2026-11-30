@@ -49,7 +49,7 @@ func idlePairTuned(t *testing.T, tune func(*serve.Options)) (a, b *node, gid gro
 // see it.
 func startOn(t *testing.T, a, b *node, proposal string) session.ID {
 	t.Helper()
-	sum, err := a.client().SessionStart(context.Background(), "ecdsa", 2, proposal, "")
+	sum, err := a.client().SessionStart(context.Background(), "ecdsa", 2, proposal, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func mintSession(t *testing.T, a, b *node, gid group.ID, id session.ID, fill byt
 func TestAnOverrideReplacesTheProposalOnThatNodeAlone(t *testing.T) {
 	a, b, gid := idlePair(t)
 	id := startOn(t, a, b, "Cold")
-	if err := b.client().SessionAccept(context.Background(), id, "Vault"); err != nil {
+	if err := b.client().SessionAccept(context.Background(), id, "Vault", ""); err != nil {
 		t.Fatal(err)
 	}
 	name := mintSession(t, a, b, gid, id, 0x51)
@@ -165,7 +165,7 @@ func waitAborted(t *testing.T, n *node, id session.ID, reason string) {
 func TestARefusedOverrideLeavesTheSessionUnaccepted(t *testing.T) {
 	a, b, gid := idlePairTuned(t, func(o *serve.Options) { o.SessionWaitingFor = 3 * time.Second })
 	first := startOn(t, a, b, "")
-	if err := b.client().SessionAccept(context.Background(), first, ""); err != nil {
+	if err := b.client().SessionAccept(context.Background(), first, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	name := mintSession(t, a, b, gid, first, 0x52)
@@ -174,7 +174,7 @@ func TestARefusedOverrideLeavesTheSessionUnaccepted(t *testing.T) {
 
 	id := startOn(t, a, b, "")
 	for _, bad := range []string{" spaced", "cOLD"} {
-		if err := b.client().SessionAccept(context.Background(), id, bad); !errors.Is(err, serve.ErrBadAlias) {
+		if err := b.client().SessionAccept(context.Background(), id, bad, ""); !errors.Is(err, serve.ErrBadAlias) {
 			t.Errorf("%q: err = %v", bad, err)
 		}
 	}
@@ -188,19 +188,19 @@ func TestAWaitingAliasIsTaken(t *testing.T) {
 	a, b, _ := idlePair(t)
 	ctx := context.Background()
 	id := startOn(t, a, b, "")
-	if err := b.client().SessionAccept(ctx, id, "Vault"); err != nil {
+	if err := b.client().SessionAccept(ctx, id, "Vault", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.client().SessionAccept(ctx, session.ID{9}, "vAULT"); !errors.Is(err, serve.ErrBadAlias) {
+	if err := b.client().SessionAccept(ctx, session.ID{9}, "vAULT", ""); !errors.Is(err, serve.ErrBadAlias) {
 		t.Errorf("accept: err = %v", err)
 	}
-	if _, err := b.client().SessionStart(ctx, "ecdsa", 2, "VAULT", ""); !errors.Is(err, serve.ErrBadAlias) {
+	if _, err := b.client().SessionStart(ctx, "ecdsa", 2, "VAULT", "", ""); !errors.Is(err, serve.ErrBadAlias) {
 		t.Errorf("start: err = %v", err)
 	}
-	if err := b.client().SessionAccept(ctx, id, "Vault"); err != nil {
+	if err := b.client().SessionAccept(ctx, id, "Vault", ""); err != nil {
 		t.Errorf("accepting again: %v", err)
 	}
-	if err := b.client().SessionAccept(ctx, id, "Other"); !errors.Is(err, serve.ErrBadAlias) {
+	if err := b.client().SessionAccept(ctx, id, "Other", ""); !errors.Is(err, serve.ErrBadAlias) {
 		t.Errorf("changing the alias: err = %v", err)
 	}
 	got, err := b.client().WaitingKeyAliases(ctx)
@@ -216,11 +216,11 @@ func TestAWaitingAliasIsTaken(t *testing.T) {
 func TestAFailedAcceptHoldsNoAlias(t *testing.T) {
 	a, b, _ := idlePair(t)
 	ctx := context.Background()
-	if err := b.client().SessionAccept(ctx, session.ID{9}, "Vault"); !errors.Is(err, session.ErrUnknownSession) {
+	if err := b.client().SessionAccept(ctx, session.ID{9}, "Vault", ""); !errors.Is(err, session.ErrUnknownSession) {
 		t.Fatalf("err = %v", err)
 	}
 	id := startOn(t, a, b, "")
-	if err := b.client().SessionAccept(ctx, id, "Vault"); err != nil {
+	if err := b.client().SessionAccept(ctx, id, "Vault", ""); err != nil {
 		t.Fatalf("alias still held: %v", err)
 	}
 }
@@ -239,10 +239,10 @@ func TestASigningSessionTakesNoOverride(t *testing.T) {
 	}
 	commitEnvelope(t, a, b, signed)
 	waitSessionStart(t, b, id)
-	if err := b.client().SessionAccept(context.Background(), id, "Vault"); !errors.Is(err, session.ErrNotKeygen) {
+	if err := b.client().SessionAccept(context.Background(), id, "Vault", ""); !errors.Is(err, session.ErrNotKeygen) {
 		t.Fatalf("err = %v", err)
 	}
-	if err := b.client().SessionAccept(context.Background(), session.ID{9}, "Vault"); !errors.Is(err, session.ErrUnknownSession) {
+	if err := b.client().SessionAccept(context.Background(), session.ID{9}, "Vault", ""); !errors.Is(err, session.ErrUnknownSession) {
 		t.Fatalf("alias still held: %v", err)
 	}
 }
@@ -252,17 +252,17 @@ func TestAnAbortReleasesAWaitingAlias(t *testing.T) {
 	a, b, _ := idlePair(t)
 	ctx := context.Background()
 	first := startOn(t, a, b, "")
-	if err := b.client().SessionAccept(ctx, first, "Vault"); err != nil {
+	if err := b.client().SessionAccept(ctx, first, "Vault", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.client().SessionAbort(ctx, first, "changed my mind"); err != nil {
+	if err := a.client().SessionAbort(ctx, first, "changed my mind", ""); err != nil {
 		t.Fatal(err)
 	}
 	waitAborted(t, b, first, "changed my mind")
 
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		_, err := b.client().SessionStart(ctx, "ecdsa", 2, "Vault", "")
+		_, err := b.client().SessionStart(ctx, "ecdsa", 2, "Vault", "", "")
 		if err == nil {
 			break
 		}

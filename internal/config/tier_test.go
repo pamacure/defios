@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,8 +45,10 @@ func TestAProfilesTierComesFromItsTools(t *testing.T) {
 	if err := config.ValidateTool("group_inspect"); err != nil {
 		t.Fatalf("group_inspect is no built-in Tool: %v", err)
 	}
-	// key_list is a Group Tool: a name's prefix is not its tier.
-	for _, tool := range []string{"job_runs", "key_list"} {
+	// key_list is a Group Tool: a name's prefix is not its tier. So are
+	// the keygen Session Tools, so no signer may start or accept a Key
+	// (ADR 0049).
+	for _, tool := range []string{"job_runs", "key_list", "session_start", "session_accept", "session_abort", "session_list"} {
 		if config.ToolTier(tool) != config.TierGroup {
 			t.Fatalf("%s is not a Group Tool", tool)
 		}
@@ -81,5 +84,15 @@ func TestAMixedTierProfileIsRefused(t *testing.T) {
 	}
 	if _, _, changed, err := key.Grant(t.TempDir(), "talk_summon", nil); err != nil || !changed {
 		t.Fatalf("grant an untiered Tool: %v, %v", changed, err)
+	}
+}
+
+// No default Job accepts a keygen: that would be the blind rubberstamp
+// ADR 0003 rejected (ADR 0049).
+func TestNoDefaultJobTouchesAKeygen(t *testing.T) {
+	for name, j := range config.DefaultJobs() {
+		if strings.HasPrefix(name, "session") || slices.Contains(j.Exec, "session") {
+			t.Errorf("default Job %s acts on Sessions: %v", name, j.Exec)
+		}
 	}
 }

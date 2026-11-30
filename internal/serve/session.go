@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"defios.com/internal/config"
+	"defios.com/internal/jobrun"
 	"defios.com/internal/key"
 	"defios.com/internal/keyalias"
 	"defios.com/internal/session"
@@ -25,16 +26,20 @@ type (
 		Alias string `json:"alias,omitempty"`
 		// NetworkType is the Network type to propose; empty proposes none.
 		NetworkType string `json:"network_type,omitempty"`
+		// JobRun is DEFIOS_JOB_RUN when an exec Job starts it, else "".
+		JobRun string `json:"job_run,omitempty"`
 	}
 	sessionIDRequest struct {
 		SessionID string `json:"session_id"`
 		Reason    string `json:"reason,omitempty"`
+		JobRun    string `json:"job_run,omitempty"` // as sessionStartRequest's
 	}
 	sessionAcceptRequest struct {
 		SessionID string `json:"session_id"`
 		// Alias is this Node's own Key alias for the Key; empty keeps the
 		// proposal.
-		Alias string `json:"alias,omitempty"`
+		Alias  string `json:"alias,omitempty"`
+		JobRun string `json:"job_run,omitempty"` // as sessionStartRequest's
 	}
 	sessionAck struct {
 		SessionID string `json:"session_id"`
@@ -79,7 +84,7 @@ func (s *server) sessionRoutes(mux *http.ServeMux) {
 		if !s.readLocal(w, r, &req) {
 			return
 		}
-		sum, err := s.sessionStart(r.Context(), req.Curve, req.T, req.Alias, req.NetworkType)
+		sum, err := s.sessionStart(r.Context(), req.Curve, req.T, req.Alias, req.NetworkType, req.JobRun)
 		if err != nil {
 			writeError(w, err)
 			return
@@ -96,7 +101,7 @@ func (s *server) sessionRoutes(mux *http.ServeMux) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if err := s.sessionAccept(r.Context(), id, req.Alias); err != nil {
+		if err := s.sessionAccept(r.Context(), id, req.Alias, req.JobRun); err != nil {
 			writeError(w, err)
 			return
 		}
@@ -112,7 +117,7 @@ func (s *server) sessionRoutes(mux *http.ServeMux) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if err := s.sessionAbort(r.Context(), id, req.Reason); err != nil {
+		if err := s.sessionAbort(r.Context(), id, req.Reason, req.JobRun); err != nil {
 			writeError(w, err)
 			return
 		}
@@ -137,8 +142,9 @@ func (s *server) waitingKeyAliases() WaitingKeyAliases {
 	return WaitingKeyAliases{Group: s.opts.Alias, Aliases: s.holds.all()}
 }
 
-// sessionStart starts a keygen Session proposing alias, "" for none.
-func (s *server) sessionStart(ctx context.Context, curve string, t int, alias, networkType string) (session.Summary, error) {
+// sessionStart starts a keygen Session proposing alias, "" for none, and
+// records it on the Job Run jobRun names, if any.
+func (s *server) sessionStart(ctx context.Context, curve string, t int, alias, networkType, jobRun string) (session.Summary, error) {
 	svc := s.sessionLayer()
 	if svc == nil {
 		return session.Summary{}, ErrNoReplica
@@ -150,7 +156,11 @@ func (s *server) sessionStart(ctx context.Context, curve string, t int, alias, n
 	if err := s.everyNodeReached(ctx); err != nil {
 		return session.Summary{}, err
 	}
-	return svc.Start(ctx, curve, t, stored, networkType)
+	sum, err := svc.Start(ctx, curve, t, stored, networkType)
+	if err == nil && jobRun != "" {
+		s.jobRuns.session(jobRun, jobrun.Start, sum.SessionID)
+	}
+	return sum, err
 }
 
 // everyNodeReached refuses a keygen while a Roster Node other than this one
@@ -193,13 +203,13 @@ func (e *NodesUnreachableError) Error() string {
 func (e *NodesUnreachableError) Is(target error) bool { return target == ErrNodesUnreachable }
 
 // sessionAccept is this Node's local accept of id, with its own Key alias
-// unless alias is "".
-func (s *server) sessionAccept(ctx context.Context, id session.ID, alias string) error {
+// unless alias is "", recorded on the Job Run jobRun names, if any.
+func (s *server) sessionAccept(ctx context.Context, id session.ID, alias, jobRun string) error {
 	svc := s.sessionLayer()
 	if svc == nil {
 		return ErrNoReplica
 	}
-	return s.accept(ctx, svc, id, alias)
+	return s.sessionBy(jobRun, jobrun.Accept, id, s.accept(ctx, svc, id, alias))
 }
 
 // sessionsAccepted are the open keygen Sessions this Node has accepted.
@@ -211,13 +221,23 @@ func (s *server) sessionsAccepted() ([]session.ID, error) {
 	return svc.AcceptedHere()
 }
 
-// sessionAbort appends session.abort for id.
-func (s *server) sessionAbort(ctx context.Context, id session.ID, reason string) error {
+// sessionAbort appends session.abort for id, recorded on the Job Run
+// jobRun names, if any.
+func (s *server) sessionAbort(ctx context.Context, id session.ID, reason, jobRun string) error {
 	svc := s.sessionLayer()
 	if svc == nil {
 		return ErrNoReplica
 	}
-	return svc.Abort(ctx, id, reason)
+	return s.sessionBy(jobRun, jobrun.Abort, id, svc.Abort(ctx, id, reason))
+}
+
+// sessionBy records act on Session id on the Job Run jobRun names, if it
+// was done, and returns err.
+func (s *server) sessionBy(jobRun, act string, id session.ID, err error) error {
+	if jobRun != "" && err == nil {
+		s.jobRuns.session(jobRun, act, id.String())
+	}
+	return err
 }
 
 // accept is this Node's local accept of id, with its own Key alias for the Key
@@ -309,16 +329,17 @@ func (c Client) WaitingKeyAliases(ctx context.Context) (WaitingKeyAliases, error
 	return w, err
 }
 
-// SessionStart is `session start`.
-func (c Client) SessionStart(ctx context.Context, curve string, t int, alias, networkType string) (session.Summary, error) {
+// SessionStart is `session start`. jobRun is DEFIOS_JOB_RUN when an exec
+// Job starts it, else "".
+func (c Client) SessionStart(ctx context.Context, curve string, t int, alias, networkType, jobRun string) (session.Summary, error) {
 	var sum session.Summary
-	err := c.do(ctx, "/v1/session/start", sessionStartRequest{Curve: curve, T: t, Alias: alias, NetworkType: networkType}, &sum)
+	err := c.do(ctx, "/v1/session/start", sessionStartRequest{Curve: curve, T: t, Alias: alias, NetworkType: networkType, JobRun: jobRun}, &sum)
 	return sum, err
 }
 
-// SessionAccept is `session accept`.
-func (c Client) SessionAccept(ctx context.Context, id session.ID, alias string) error {
-	return c.do(ctx, "/v1/session/accept", sessionAcceptRequest{SessionID: id.String(), Alias: alias}, &sessionAck{})
+// SessionAccept is `session accept`, jobRun as with SessionStart.
+func (c Client) SessionAccept(ctx context.Context, id session.ID, alias, jobRun string) error {
+	return c.do(ctx, "/v1/session/accept", sessionAcceptRequest{SessionID: id.String(), Alias: alias, JobRun: jobRun}, &sessionAck{})
 }
 
 // SessionsAccepted are the open keygen Sessions this Node has given its
@@ -339,9 +360,9 @@ func (c Client) SessionsAccepted(ctx context.Context) ([]session.ID, error) {
 	return out, nil
 }
 
-// SessionAbort is `session abort`.
-func (c Client) SessionAbort(ctx context.Context, id session.ID, reason string) error {
-	return c.do(ctx, "/v1/session/abort", sessionIDRequest{SessionID: id.String(), Reason: reason}, &sessionAck{})
+// SessionAbort is `session abort`, jobRun as with SessionStart.
+func (c Client) SessionAbort(ctx context.Context, id session.ID, reason, jobRun string) error {
+	return c.do(ctx, "/v1/session/abort", sessionIDRequest{SessionID: id.String(), Reason: reason, JobRun: jobRun}, &sessionAck{})
 }
 
 // KeyShares is the public keys this Node holds a share of. Save data stays
@@ -364,19 +385,19 @@ func (r *Running) WaitingKeyAliases(context.Context) (WaitingKeyAliases, error) 
 func (r *Running) KeyShares(context.Context) ([]KeyShare, error) { return r.s.keyShares(), nil }
 
 // SessionStart is Client.SessionStart in this process.
-func (r *Running) SessionStart(ctx context.Context, curve string, t int, alias, networkType string) (session.Summary, error) {
+func (r *Running) SessionStart(ctx context.Context, curve string, t int, alias, networkType, jobRun string) (session.Summary, error) {
 	if err := r.tailnet(); err != nil {
 		return session.Summary{}, err
 	}
-	return r.s.sessionStart(ctx, curve, t, alias, networkType)
+	return r.s.sessionStart(ctx, curve, t, alias, networkType, jobRun)
 }
 
 // SessionAccept is Client.SessionAccept in this process.
-func (r *Running) SessionAccept(ctx context.Context, id session.ID, alias string) error {
+func (r *Running) SessionAccept(ctx context.Context, id session.ID, alias, jobRun string) error {
 	if err := r.tailnet(); err != nil {
 		return err
 	}
-	return r.s.sessionAccept(ctx, id, alias)
+	return r.s.sessionAccept(ctx, id, alias, jobRun)
 }
 
 // SessionsAccepted is Client.SessionsAccepted in this process.
@@ -385,9 +406,9 @@ func (r *Running) SessionsAccepted(context.Context) ([]session.ID, error) {
 }
 
 // SessionAbort is Client.SessionAbort in this process.
-func (r *Running) SessionAbort(ctx context.Context, id session.ID, reason string) error {
+func (r *Running) SessionAbort(ctx context.Context, id session.ID, reason, jobRun string) error {
 	if err := r.tailnet(); err != nil {
 		return err
 	}
-	return r.s.sessionAbort(ctx, id, reason)
+	return r.s.sessionAbort(ctx, id, reason, jobRun)
 }

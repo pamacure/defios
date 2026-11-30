@@ -36,8 +36,8 @@ type TalkNode interface {
 	SetKeyAlias(ctx context.Context, group, query, alias string) (node.Key, error)
 	SetKeyNetworkType(ctx context.Context, group, query, typ string) (node.Key, error)
 	StartKeygen(ctx context.Context, group string, k node.Keygen) (node.Session, error)
-	AcceptSession(ctx context.Context, group, id, alias string) error
-	AbortSession(ctx context.Context, group, id, reason string) error
+	AcceptSession(ctx context.Context, group, id, alias, jobRun string) error
+	AbortSession(ctx context.Context, group, id, reason, jobRun string) error
 	AgentProfiles(ctx context.Context) ([]node.AgentProfile, error)
 	IncludedAgents(ctx context.Context, group, conv string) ([]string, error)
 	SetIncludedAgents(ctx context.Context, group, conv string, handles []string) (node.Inclusion, error)

@@ -178,7 +178,8 @@ func placed(p config.ResolvedProfile, conv []byte) error {
 // a Key-tier run in Group-level talk (nil conv), and the Group Tools on the
 // served Group, the Trigger-config and profile_ Tools writing as handle
 // and the provider_ Tools reading its Providers, plugin_list this Node's
-// Plugins and secret_list its Secret names, and group_inspect reading
+// Plugins and secret_list its Secret names, the session_ Tools acting on
+// its keygen Sessions, and group_inspect reading
 // the served Group's Roster wherever it runs. Those that
 // write act as this Node under handle, a proposal at the run's depth, and
 // each that succeeds is told to did.
@@ -205,6 +206,10 @@ func (s *server) agentTools(ob *outbox.Outbox, store *cosl.Store, handle string,
 			continue
 		}
 		if t, ok := s.catalogTool(name); ok {
+			out = append(out, t)
+			continue
+		}
+		if t, ok := s.sessionTool(name); ok {
 			out = append(out, t)
 			continue
 		}

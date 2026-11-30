@@ -3,6 +3,7 @@ package serve_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"defios.com/internal/jobrun"
 	"defios.com/internal/key"
 	"defios.com/internal/serve"
+	"defios.com/internal/session"
 	"defios.com/internal/signreq"
 	"defios.com/internal/trigger"
 )
@@ -324,4 +326,52 @@ exec = ["sh", "-c", "echo \"$DEFIOS_JOB_RUN\" > \"$0\"", %q]
 		t.Errorf("Job Run signs %v, messages %v; want %v and none", got.Signs, got.Messages, want)
 	}
 	propose(b, "pay again", "9-1") // a token naming no Job Run kept
+}
+
+// The keygen Sessions an exec Job starts, accepts and aborts with its
+// DEFIOS_JOB_RUN are recorded on that Job Run, each by its Session ID
+// (ADR 0049); one refused is not, and a person's go on none.
+func TestAJobRunRecordsWhatItsJobDidToKeygenSessions(t *testing.T) {
+	a, b, _ := idlePair(t)
+	writeConfig(t, b.paths.GroupConfigFile(group.ImplicitAlias), "[jobs.keys]\nexec = [\"true\"]\n")
+	ctx := context.Background()
+	if v, err := b.client().JobRun(ctx, "keys", nil); err != nil || !v.OK {
+		t.Fatalf("job run keys = %+v, %v", v, err)
+	}
+	r := waitJobRuns(t, b, func(runs []jobrun.Run) bool { return len(runs) == 1 && runs[0].State == jobrun.OK })[0]
+
+	first := startOn(t, a, b, "")
+	if err := b.client().SessionAccept(ctx, session.ID{9}, "", r.Token()); !errors.Is(err, session.ErrUnknownSession) {
+		t.Fatalf("accept of no Session: %v", err)
+	}
+	if err := b.client().SessionAccept(ctx, first, "", r.Token()); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.client().SessionAbort(ctx, first, "not now", r.Token()); err != nil {
+		t.Fatal(err)
+	}
+	waitAborted(t, b, first, "not now")
+	sum, err := b.client().SessionStart(ctx, "ecdsa", 2, "", "", r.Token())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := mustSessionID(t, sum.SessionID)
+	waitSessionStart(t, b, second)
+	if err := b.client().SessionAbort(ctx, second, "by hand", ""); err != nil {
+		t.Fatal(err)
+	}
+	runs := waitJobRuns(t, b, func(runs []jobrun.Run) bool { return len(runs) == 1 && len(runs[0].Sessions) == 3 })
+	want := []jobrun.Session{{Act: jobrun.Accept, SessionID: first.String()}, {Act: jobrun.Abort, SessionID: first.String()}, {Act: jobrun.Start, SessionID: sum.SessionID}}
+	if got := runs[0]; !slices.Equal(got.Sessions, want) || len(got.Signs) != 0 {
+		t.Errorf("Job Run sessions %v, signs %v; want %v and none", got.Sessions, got.Signs, want)
+	}
+}
+
+func mustSessionID(t *testing.T, s string) session.ID {
+	t.Helper()
+	id, err := session.ParseID(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

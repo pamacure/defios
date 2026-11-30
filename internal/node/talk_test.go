@@ -164,7 +164,7 @@ func TestAKeygenInProgressIsListedAndItsSessionEventsFollowIt(t *testing.T) {
 		t.Fatalf("keygens listed = %+v", convs.Keygens)
 	}
 
-	if err := bob.h.AbortSession(ctx, "alpha", started.SessionID, "not now"); err != nil {
+	if err := bob.h.AbortSession(ctx, "alpha", started.SessionID, "not now", ""); err != nil {
 		t.Fatal(err)
 	}
 	next(t, alice.events, isStarted(session.Aborted))

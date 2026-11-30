@@ -204,7 +204,7 @@ func (t *talk) newKey(curve string, threshold int, alias, networkType string) Ta
 
 func (t *talk) acceptKeygen(id, alias string) TalkState {
 	return t.act(func(a at) error {
-		err := a.n.AcceptSession(t.ctx, a.group, id, alias)
+		err := a.n.AcceptSession(t.ctx, a.group, id, alias, "")
 		if err == nil {
 			t.markAccepted(a, id)
 		}
@@ -225,7 +225,7 @@ func (t *talk) markAccepted(a at, id string) {
 
 func (t *talk) abortKeygen(id, reason string) TalkState {
 	return t.act(func(a at) error {
-		return a.n.AbortSession(t.ctx, a.group, id, reason)
+		return a.n.AbortSession(t.ctx, a.group, id, reason, "")
 	}, t.loadConversations)
 }
 

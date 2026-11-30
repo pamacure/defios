@@ -64,7 +64,7 @@ func TestThreeNodesFormAGroupAndMintATwoOfThreeKey(t *testing.T) {
 		t.Fatalf("started %+v; want 2 of 3", started)
 	}
 	for _, mb := range []*member{bob, carol} {
-		retry(t, func() error { return mb.h.AcceptSession(ctx, "alpha", started.SessionID, "") })
+		retry(t, func() error { return mb.h.AcceptSession(ctx, "alpha", started.SessionID, "", "") })
 	}
 	for _, mb := range all {
 		retry(t, func() error {

@@ -1121,7 +1121,17 @@ function jobFacts(job) {
     row("Ended", utc(job.Ended)),
     job.ExitCode !== null && job.ExitCode !== undefined && row("Exit code", String(job.ExitCode)),
     job.Attempts?.length > 0 && row("HTTP status", job.Attempts.map((a) => a.Status || "none").join(", ")),
-    job.Signs?.length > 0 && row("Sign Requests", signRows(job.Signs)));
+    job.Signs?.length > 0 && row("Sign Requests", signRows(job.Signs)),
+    job.Sessions?.length > 0 && row("Keygen Sessions", sessionRows(job.Sessions)));
+}
+
+const SESSION_ACT = { start: "Started", accept: "Accepted", abort: "Aborted" };
+
+// sessionRows are the keygen Sessions an exec Job Run acted on, each
+// marked with what it did.
+function sessionRows(sessions) {
+  return h("div", { class: "signrows" }, sessions.map((sn) => h("div", { class: "signrow static" },
+    h("code", { class: "text" }, shortID(sn.SessionID)), h("span", { class: "chip" }, SESSION_ACT[sn.Act] ?? sn.Act))));
 }
 
 // jobBody is what a Job Run produced: an exec Job's command and output,

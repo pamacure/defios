@@ -101,6 +101,15 @@ type JobRunView struct {
 	// Signs are the Sign Requests an exec Job proposed, accepted or
 	// refused; an agent Job's are its run's.
 	Signs []RunSign
+	// Sessions are the keygen Sessions an exec Job started, accepted or
+	// aborted, in order; an agent Job's are in its run's Transcript.
+	Sessions []RunSession
+}
+
+// RunSession is a keygen Session an exec Job acted on: Act is a
+// jobrun.Start, Accept or Abort.
+type RunSession struct {
+	Act, SessionID string
 }
 
 // JobAttempt is one webhook attempt: its HTTP status, 0 for none, and its
@@ -128,6 +137,9 @@ func (t *talk) jobRunView(r node.JobRun) *JobRunView {
 	}
 	for _, sg := range r.Signs {
 		v.Signs = append(v.Signs, t.runSign(jobSignTool[sg.Act], sg.MsgID))
+	}
+	for _, sn := range r.Sessions {
+		v.Sessions = append(v.Sessions, RunSession{Act: sn.Act, SessionID: sn.SessionID})
 	}
 	return v
 }

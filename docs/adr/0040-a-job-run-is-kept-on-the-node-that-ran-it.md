@@ -41,7 +41,9 @@ like a Transcript.
   `DEFIOS_*` variables. When the CLI writes to talk with that token set, it
   records the message's msg_id on the Job Run, and when it proposes,
   accepts or refuses a Sign Request, which it did to which request, apart
-  from the messages. The token goes nowhere
+  from the messages, and likewise when it starts, accepts or aborts a
+  keygen Session ([ADR 0049](0049-agents-may-start-accept-and-abort-keygen-sessions.md)).
+  The token goes nowhere
   near the COSL: the message itself is unchanged. An agent Job's messages
   and requests are found through its chain.
 - **Readable from every front end.** `trigger runs [--job NAME] [--last N]`

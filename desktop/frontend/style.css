@@ -670,6 +670,8 @@ button.avatar:focus-visible { outline: 2px solid var(--text); outline-offset: 2p
 .signrows { display: flex; flex-direction: column; gap: 4px; }
 .signrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; text-align: left; background: none; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 13px; color: var(--text); }
 .signrow:hover { background: var(--bg); }
+.signrow.static { cursor: default; }
+.signrow.static:hover { background: none; }
 .signrow .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .modal-back { position: fixed; inset: 0; z-index: 20; background: rgba(21, 26, 31, 0.4); display: flex; align-items: center; justify-content: center; padding: 16px; }

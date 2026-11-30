@@ -64,7 +64,7 @@ func TestAnOpenKeygenShowsWhoStartedItWhoAcceptedHereAndWhereItRuns(t *testing.T
 		t.Fatalf("alice's accepted_here = %v; her start is her accept", s.AcceptedHere)
 	}
 
-	if err := bob.h.AcceptSession(ctx, "alpha", started.SessionID, ""); err != nil {
+	if err := bob.h.AcceptSession(ctx, "alpha", started.SessionID, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	s = eventually(t, only(alice), func(s node.Session) bool { return len(s.RunningOn) == 2 })
@@ -100,7 +100,7 @@ func TestARoundFromAnotherNodeIsASessionEvent(t *testing.T) {
 		return alice.h.StartKeygen(ctx, "alpha", node.Keygen{Curve: "ecdsa", T: 2})
 	}, func(node.Session) bool { return true })
 	eventually(t, func() (struct{}, error) {
-		return struct{}{}, bob.h.AcceptSession(ctx, "alpha", started.SessionID, "")
+		return struct{}{}, bob.h.AcceptSession(ctx, "alpha", started.SessionID, "", "")
 	}, func(struct{}) bool { return true })
 	next(t, alice.events, func(ev node.Event) *node.SessionEvent {
 		if s := sessionEvent(ev); s != nil && s.Session.SessionID == started.SessionID && len(s.Session.RunningOn) == 2 {

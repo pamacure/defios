@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"defios.com/desktop/internal/shell"
+	"defios.com/internal/jobrun"
 	"defios.com/internal/node"
 	"defios.com/internal/serve"
 	"defios.com/internal/transcript"
@@ -244,8 +245,10 @@ func TestAJobLinesDetailsAreItsJobRun(t *testing.T) {
 		!reflect.DeepEqual(j.Attempts, []shell.JobAttempt{{Status: 502, Error: "HTTP 502"}, {Status: 200}}) || j.ExitCode != nil {
 		t.Fatalf("webhook Job Run: %+v", j)
 	}
-	r.node.addJobRuns(node.JobRun{ByHand: true, Fired: fired, Job: "say", Kind: "exec", State: node.JobOK})
-	if j = s.JobRunDetails(4).Job; j == nil || !j.ByHand || j.Trigger != "" {
+	r.node.addJobRuns(node.JobRun{ByHand: true, Fired: fired, Job: "say", Kind: "exec", State: node.JobOK,
+		Sessions: []jobrun.Session{{Act: jobrun.Start, SessionID: "0a0b"}, {Act: jobrun.Abort, SessionID: "0a0b"}}})
+	if j = s.JobRunDetails(4).Job; j == nil || !j.ByHand || j.Trigger != "" ||
+		!slices.Equal(j.Sessions, []shell.RunSession{{Act: "start", SessionID: "0a0b"}, {Act: "abort", SessionID: "0a0b"}}) {
 		t.Fatalf("Job Run by hand: %+v", j)
 	}
 	if d := s.JobRunDetails(9); d.Problem == nil || d.Job != nil {

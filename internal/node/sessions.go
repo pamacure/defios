@@ -51,6 +51,9 @@ type Keygen struct {
 	// NetworkType is the Network type to propose for the Key, one of its
 	// curve's, or "" for none (ADR 0044).
 	NetworkType string
+	// JobRun is DEFIOS_JOB_RUN when an exec Job starts it, else "": serve
+	// records the Session on that Job Run (ADR 0049).
+	JobRun string
 }
 
 // StartKeygen starts a keygen Session in groupAlias, which must be served;
@@ -73,7 +76,7 @@ func (h *Host) StartKeygen(ctx context.Context, groupAlias string, k Keygen) (Se
 	if err != nil {
 		return Session{}, err
 	}
-	sum, err := api.SessionStart(ctx, k.Curve, k.T, alias, k.NetworkType)
+	sum, err := api.SessionStart(ctx, k.Curve, k.T, alias, k.NetworkType, k.JobRun)
 	return sum, wrapServed(err)
 }
 
@@ -90,8 +93,8 @@ func curveNetworkTypes(curve string) []string {
 
 // AcceptSession accepts Session id here so this Node's engine may start,
 // with alias as its own Key alias for the Key instead of the one proposed,
-// unless "".
-func (h *Host) AcceptSession(ctx context.Context, groupAlias, id, alias string) error {
+// unless "". jobRun is as Keygen.JobRun.
+func (h *Host) AcceptSession(ctx context.Context, groupAlias, id, alias, jobRun string) error {
 	sid, err := parseSessionID(id)
 	if err != nil {
 		return err
@@ -103,11 +106,12 @@ func (h *Host) AcceptSession(ctx context.Context, groupAlias, id, alias string) 
 	if err != nil {
 		return err
 	}
-	return wrapServed(api.SessionAccept(ctx, sid, alias))
+	return wrapServed(api.SessionAccept(ctx, sid, alias, jobRun))
 }
 
-// AbortSession appends session.abort for Session id, with reason.
-func (h *Host) AbortSession(ctx context.Context, groupAlias, id, reason string) error {
+// AbortSession appends session.abort for Session id, with reason. jobRun
+// is as Keygen.JobRun.
+func (h *Host) AbortSession(ctx context.Context, groupAlias, id, reason, jobRun string) error {
 	sid, err := parseSessionID(id)
 	if err != nil {
 		return err
@@ -116,7 +120,7 @@ func (h *Host) AbortSession(ctx context.Context, groupAlias, id, reason string) 
 	if err != nil {
 		return err
 	}
-	return wrapServed(api.SessionAbort(ctx, sid, reason))
+	return wrapServed(api.SessionAbort(ctx, sid, reason, jobRun))
 }
 
 // Sessions lists groupAlias's Sessions in start order, from its replica.
