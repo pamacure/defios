@@ -206,6 +206,7 @@ func (u *UI) RefuseSign(msgID, reason string) shell.TalkState {
 func (u *UI) BroadcastSign(msgID string) shell.TalkState    { return u.shell.BroadcastSign(msgID) }
 func (u *UI) SignForm(conv string) shell.SignFormView       { return u.shell.SignForm(conv) }
 func (u *UI) FillSign(d shell.SignDraft) shell.SignFormView { return u.shell.FillSign(d) }
+func (u *UI) KeyBalance(conv string) shell.KeyBalanceView   { return u.shell.KeyBalance(conv) }
 func (u *UI) FocusSign(group, conv, msgID string) shell.TalkState {
 	return u.shell.FocusSign(group, conv, msgID)
 }

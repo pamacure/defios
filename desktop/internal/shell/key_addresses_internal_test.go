@@ -19,15 +19,15 @@ func TestAKeysAddressesAreTheNodesLabelledByNetwork(t *testing.T) {
 		{Network: "tbtc", Type: "bitcoin", Address: "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"},
 	}}
 	want := []KeyAddress{
-		{"Address on btc", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"},
-		{"Address on tbtc", "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx"},
+		{"Address on btc", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4", "btc"},
+		{"Address on tbtc", "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx", "tbtc"},
 	}
 	if d := tk.keyDetail(k); !slices.Equal(d.Addresses, want) || d.AddressError != "" {
 		t.Errorf("Addresses = %v, %q, want %v", d.Addresses, d.AddressError, want)
 	}
 
 	k = node.Key{Curve: "ecdsa", NetworkType: "ethereum", Addresses: []signreq.NetworkAddress{{Type: "ethereum", Address: "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf"}}}
-	want = []KeyAddress{{"Ethereum address", "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf"}}
+	want = []KeyAddress{{"Ethereum address", "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf", ""}}
 	if d := tk.keyDetail(k); !slices.Equal(d.Addresses, want) {
 		t.Errorf("on no Network, Addresses = %v, want %v", d.Addresses, want)
 	}

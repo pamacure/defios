@@ -174,6 +174,7 @@ func (s *server) localHandler() http.Handler {
 	s.hookRunRoutes(mux)
 	s.broadcastRoutes(mux)
 	s.fillRoutes(mux)
+	s.balanceRoutes(mux)
 	s.sessionRoutes(mux)
 	s.snapshotRoutes(mux)
 	s.usageRoutes(mux)

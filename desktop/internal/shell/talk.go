@@ -59,6 +59,7 @@ type TalkNode interface {
 	InspectSignRequest(ctx context.Context, group, msgID string) (node.SignRequestDetail, error)
 	TransferTx(ctx context.Context, group, keyQuery string, tr node.Transfer) (node.TxSpec, error)
 	FillTransactions(ctx context.Context, group, keyQuery string, txs []node.TxSpec) (node.Filled, error)
+	KeyBalance(ctx context.Context, group, keyQuery, alias string) (node.KeyBalances, error)
 	ProposeSignRequest(ctx context.Context, group, keyQuery string, spec node.SignSpec, jobRun string) (node.Sent, error)
 	AcceptSignRequest(ctx context.Context, group, msgID, jobRun string) (node.Answered, error)
 	RefuseSignRequest(ctx context.Context, group, msgID, reason, jobRun string) (node.Answered, error)
@@ -329,8 +330,9 @@ type KeyDetail struct {
 }
 
 // KeyAddress is one of a Key's addresses and what it is: "Address on
-// eth", or "Bitcoin address" on no Network.
-type KeyAddress struct{ Label, Address string }
+// eth", or "Bitcoin address" on no Network. Network is the Network's
+// alias, "" on none, which KeyBalance reads its balance on.
+type KeyAddress struct{ Label, Address, Network string }
 
 // Agent is an Agent Profile of this device, its party key and Livery,
 // "" for none, and whether it answers here.
@@ -945,7 +947,7 @@ func (t *talk) keyDetail(k node.Key) *KeyDetail {
 		if a.Network == "" {
 			label = typeNames[a.Type] + " address"
 		}
-		d.Addresses[i] = KeyAddress{Label: label, Address: a.Address}
+		d.Addresses[i] = KeyAddress{Label: label, Address: a.Address, Network: a.Network}
 	}
 	if k.AddressesErr != nil {
 		d.AddressError = k.AddressesErr.Error()

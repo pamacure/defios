@@ -90,6 +90,7 @@ type servedAPI interface {
 	SignList(ctx context.Context) ([]signreq.Summary, error)
 	SignInspect(ctx context.Context, msgID string) (signreq.Detail, error)
 	SignFill(ctx context.Context, keyQuery string, txs []signreq.TxSpec) (chainfill.Result, error)
+	KeyBalance(ctx context.Context, keyQuery, alias string) (serve.KeyBalances, error)
 	SignPropose(ctx context.Context, keyQuery string, spec signreq.Spec, jobRun string) (serve.SendView, error)
 	SignAccept(ctx context.Context, msgID, jobRun string) (serve.AcceptView, error)
 	SignRefuse(ctx context.Context, msgID, reason, jobRun string) (serve.AcceptView, error)

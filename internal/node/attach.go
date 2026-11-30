@@ -87,7 +87,7 @@ var attachPolicies = map[string]attachPolicy{
 	"DeleteSchedule": attachInGroup, "GroupConfigTOML": attachInGroup, "SetGroupConfigTOML": attachInGroup,
 	"RunJob":   attachInGroup,
 	"Networks": attachInGroup, "Network": attachInGroup, "AddNetwork": attachInGroup,
-	"EditNetwork": attachInGroup, "RemoveNetwork": attachInGroup,
+	"EditNetwork": attachInGroup, "RemoveNetwork": attachInGroup, "KeyBalance": attachInGroup,
 	"GroupSettings": attachInGroup, "EditGroupSettings": attachInGroup,
 	"Usage": attachInGroup, "TokenUsage": attachInGroup,
 	"MarkRead": attachInGroup, "SignRuns": attachInGroup, "TransferTx": attachInGroup,

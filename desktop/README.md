@@ -71,6 +71,11 @@ needs checking by hand:
   agent Job: the notification says "@agent is on it", and a failing Job
   notifies again that the request needs you. Turn new-message notifications
   on in Settings: another device's message notifies.
+- Balances, with a Key and a funded testnet Network of its type: its
+  Conversation's About shows "Reading balance…" under each address on a
+  Network, then the amount in its coin (BTC, SOL, or ETH on Sepolia) with
+  Refresh. Opening another Key and coming back does not read again; a
+  Network whose endpoint is down shows why under its address alone.
 - Settings, with two devices: rename this device in the Group, Lock and
   Unlock, and the other device's Settings lists the new name. A headscale
   URL such as `headscale.example` is refused beside its field and nothing

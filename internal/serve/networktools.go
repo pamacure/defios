@@ -27,7 +27,8 @@ const (
 		"Networks are your Node's own: another Node may call a chain by another alias, or lack it. In a Key's Conversation, these are that Conversation's own Networks over the Group's. Read-only."
 	networkBalanceDescription = "Read the balance of this Conversation's Key in its chain's own coin, as JSON: BTC on Bitcoin, SOL on Solana, and on an Ethereum (EVM) Network its gas token, " +
 		"ETH on Ethereum mainnet and most L2s but another coin on some chains. Give network, one of your Node's Networks by alias, or leave it out to read every Network of the Key's Network type. " +
-		"Per Network: the Key's address, balance in the smallest unit (satoshi, lamport or wei) as a decimal string, amount in whole coins, and the endpoint read. " +
+		"Per Network: the Key's address, balance in the smallest unit (satoshi, lamport or wei) as a decimal string, amount in whole coins of 8, 9 or 18 decimals, " +
+		"coin (BTC, SOL, or the gas token of a well-known EVM chain, absent for another), and the endpoint read. " +
 		"Bitcoin counts only confirmed unspent outputs, as of the block height given, and scans the node's whole UTXO set, which can take minutes; an endpoint that does not offer scantxoutset cannot read it. " +
 		"Solana is as of the latest confirmed block, Ethereum the latest block. Tokens (ERC-20, SPL) are not read. " +
 		"Reading every Network, one that fails gives its error in place of a balance. Read-only."
@@ -110,24 +111,34 @@ func (s *server) networkListTool(conv []byte) func(context.Context, json.RawMess
 	}
 }
 
-// balanceView is the Key's balance on one Network, as network_balance
-// gives it: Error in place of the balance when it could not be read.
-type balanceView struct {
-	Network  string `json:"network"`
-	Chain    string `json:"chain"`
-	Address  string `json:"address"`
-	Balance  string `json:"balance,omitempty"`
-	Unit     string `json:"unit,omitempty"`
-	Amount   string `json:"amount,omitempty"`
-	Coin     string `json:"coin,omitempty"`
+// NetworkBalance is a Key's balance on one Network, as network_balance
+// and KeyBalance give it: Error in place of the balance when it could not
+// be read.
+type NetworkBalance struct {
+	Network string `json:"network"`
+	Chain   string `json:"chain"`
+	Address string `json:"address"`
+	// Balance is in Unit, the coin's smallest (satoshi, lamport or wei),
+	// in decimal; Amount is in whole Coin.
+	Balance string `json:"balance,omitempty"`
+	Unit    string `json:"unit,omitempty"`
+	Amount  string `json:"amount,omitempty"`
+	Coin    string `json:"coin,omitempty"`
+	// Height is the Bitcoin block the UTXO set was scanned at.
 	Height   uint64 `json:"height,omitempty"`
 	Endpoint string `json:"endpoint,omitempty"`
 	Error    string `json:"error,omitempty"`
 }
 
-// networkBalanceTool is network_balance in conv: its Key's balance on one
-// of this Node's Networks of the Key's Network type, or on each, read from
-// the chain when called.
+// KeyBalances is a Key's balance on Networks of its Network type.
+type KeyBalances struct {
+	Key         string           `json:"key"`
+	NetworkType string           `json:"network_type"`
+	Balances    []NetworkBalance `json:"balances"`
+}
+
+// networkBalanceTool is network_balance in conv: its Key's balances, as
+// keyBalances reads them.
 func (s *server) networkBalanceTool(conv []byte) func(context.Context, json.RawMessage) (string, error) {
 	return func(ctx context.Context, input json.RawMessage) (string, error) {
 		var in struct {
@@ -138,50 +149,59 @@ func (s *server) networkBalanceTool(conv []byte) func(context.Context, json.RawM
 		if len(bytes.TrimSpace(input)) > 0 && dec.Decode(&in) != nil {
 			return "", errors.New(`its input must be {"network": "<optional Network alias>"}`)
 		}
-		_, store, running := s.current()
-		if !running {
-			return "", ErrNoReplica
-		}
-		k, _, e, err := s.keyConfig(store, conversationKey(conv))
+		v, err := s.keyBalances(ctx, conversationKey(conv), in.Network)
 		if err != nil {
 			return "", toolError(err)
-		}
-		nets, err := e.Networks()
-		if err != nil {
-			return "", toolError(err)
-		}
-		typ := e.KeyNetworkType(k.Curve)
-		var read []network.Network
-		var aliases []string
-		for _, n := range nets {
-			if n.Type == typ {
-				aliases = append(aliases, n.Alias)
-				if in.Network == "" || n.Alias == in.Network {
-					read = append(read, n)
-				}
-			}
-		}
-		if len(read) == 0 {
-			return "", noBalanceNetwork(in.Network, typ, aliases, nets)
-		}
-		r := &secret.Resolver{Group: s.opts.Alias, Getenv: s.opts.Getenv, Vault: s.opts.Secrets}
-		v := struct {
-			Key         string        `json:"key"`
-			NetworkType string        `json:"network_type"`
-			Balances    []balanceView `json:"balances"`
-		}{Key: k.Ref(), NetworkType: typ}
-		for _, n := range read {
-			b, err := keyBalance(ctx, r, n, k.PublicKey)
-			if err != nil && in.Network != "" {
-				return "", toolError(err)
-			}
-			if err != nil {
-				b.Error = err.Error()
-			}
-			v.Balances = append(v.Balances, b)
 		}
 		return toolJSON(v)
 	}
+}
+
+// keyBalances is the balance of the Key keyQuery names on alias, one of
+// this Node's Networks of the Key's Network type in its Conversation, or
+// with alias "" on each, read from the chain when called (ADR 0051).
+// Reading each, one that fails carries its error; reading alias, its
+// failure is the error.
+func (s *server) keyBalances(ctx context.Context, keyQuery, alias string) (KeyBalances, error) {
+	_, store, running := s.current()
+	if !running {
+		return KeyBalances{}, ErrNoReplica
+	}
+	k, _, e, err := s.keyConfig(store, keyQuery)
+	if err != nil {
+		return KeyBalances{}, err
+	}
+	nets, err := e.Networks()
+	if err != nil {
+		return KeyBalances{}, err
+	}
+	typ := e.KeyNetworkType(k.Curve)
+	var read []network.Network
+	var aliases []string
+	for _, n := range nets {
+		if n.Type == typ {
+			aliases = append(aliases, n.Alias)
+			if alias == "" || n.Alias == alias {
+				read = append(read, n)
+			}
+		}
+	}
+	if len(read) == 0 {
+		return KeyBalances{}, noBalanceNetwork(alias, typ, aliases, nets)
+	}
+	r := &secret.Resolver{Group: s.opts.Alias, Getenv: s.opts.Getenv, Vault: s.opts.Secrets}
+	v := KeyBalances{Key: k.Ref(), NetworkType: typ}
+	for _, n := range read {
+		b, err := keyBalance(ctx, r, n, k.PublicKey)
+		if err != nil && alias != "" {
+			return KeyBalances{}, err
+		}
+		if err != nil {
+			b.Error = err.Error()
+		}
+		v.Balances = append(v.Balances, b)
+	}
+	return v, nil
 }
 
 // noBalanceNetwork is why network_balance has no Network to read: the
@@ -202,8 +222,8 @@ func noBalanceNetwork(alias, typ string, aliases []string, nets []network.Networ
 // keyBalance is the balance of the Key of publicKey on n, read from n's
 // endpoints through r. Its Network, chain and address are set even when
 // the read fails.
-func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publicKey []byte) (balanceView, error) {
-	v := balanceView{Network: n.Alias, Chain: n.Chain().String()}
+func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publicKey []byte) (NetworkBalance, error) {
+	v := NetworkBalance{Network: n.Alias, Chain: n.Chain().String()}
 	addrs, err := signreq.KeyAddresses(publicKey, n.Type, []network.Network{n})
 	if err != nil {
 		return v, err
@@ -217,7 +237,7 @@ func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publ
 	var decimals int
 	switch n.Type {
 	case network.Ethereum:
-		v.Unit, v.Coin, decimals = "wei", "gas token", 18
+		v.Unit, v.Coin, decimals = "wei", gasTokens[n.ChainID], 18
 		err = ethrpc.Use(ctx, urls, n.ChainID, func(e ethrpc.Endpoint) error {
 			b, err := e.Balance(ctx, v.Address)
 			base, v.Endpoint = b, e.String()
@@ -246,6 +266,14 @@ func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publ
 	}
 	v.Balance, v.Amount = base.String(), wholeUnits(base, decimals)
 	return v, nil
+}
+
+// gasTokens are the gas tokens of well-known EVM chains, by chain id; a
+// chain not here has its balance read with no coin named.
+var gasTokens = map[uint64]string{
+	1: "ETH", 10: "ETH", 324: "ETH", 8453: "ETH", 42161: "ETH", 59144: "ETH", 81457: "ETH", 534352: "ETH",
+	17000: "ETH", 84532: "ETH", 421614: "ETH", 11155111: "ETH", 11155420: "ETH",
+	56: "BNB", 100: "xDAI", 137: "POL", 43114: "AVAX",
 }
 
 // wholeUnits is base smallest units as whole coins of decimals places, in

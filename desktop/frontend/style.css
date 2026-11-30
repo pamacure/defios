@@ -545,6 +545,8 @@ button.avatar:focus-visible { outline: 2px solid var(--text); outline-offset: 2p
 .about .kv { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .about .kv .label { color: var(--muted); font-size: 12px; }
 .about .value { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.about .balance { margin-top: 2px; font-size: 12px; }
+.about .balance .link { font-size: 12px; }
 .about code.full { overflow-wrap: anywhere; font-size: 12px; }
 /* Text a click copies, and the label over it that says it was copied. */
 .about .copyable { all: unset; position: relative; display: block; cursor: copy; border-radius: 3px; }

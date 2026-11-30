@@ -31,6 +31,9 @@ const tui = {
   selected: null,
   aboutBefore: false, // whether About showed the right column before a selection opened it
   details: null, // { key, view? }: the selected line's shell.Details, once read
+  // balanceSig -> { view? }: each Key's shell.KeyBalanceView as last read,
+  // kept while the page lives so going back to a Key does not scan again.
+  balances: new Map(),
   detailsSig: "", // what the details were read against (detailsSig)
   earlier: null, // { handle, runs? , problem? }: the selected run's agent's live Transcript, opened from "Earlier runs"
   drafts: new Map(), // Conversation ID -> what was typed there
@@ -1300,16 +1303,64 @@ function keyDetails(k) {
     h("p", { class: "hint" }, "Only this device sees this name."))
     : h("div", { class: "value" }, k.Alias || h("span", { class: "placeholder" }, "No name"),
       h("button", { class: "link", type: "button", onclick: () => { tui.form.keyAlias = k.Alias; tui.editAlias = true; draw(); } }, "Rename"));
-  const row = (label, value) => h("div", { class: "kv" }, h("span", { class: "label" }, label), value);
+  const row = (label, ...value) => h("div", { class: "kv" }, h("span", { class: "label" }, label), value);
+  const sig = balanceSig(k);
+  if (sig && !tui.balances.has(sig)) {
+    tui.balances.set(sig, {});
+    queueMicrotask(() => loadBalances(sig));
+  }
   return fold("Key",
     row("Name", alias),
     row("Curve", h("div", { class: "value" }, curveName(k.Curve))),
     row("Used for", usedFor(k)),
     row("Signers", h("div", { class: "value" }, `${k.T} of ${k.N} devices`)),
     row("Public key", copyable(k.PublicKey, "Public key")),
-    (k.Addresses ?? []).map((ad) => row(ad.Label, copyable(ad.Address, ad.Label))),
+    (k.Addresses ?? []).map((ad) => row(ad.Label, copyable(ad.Address, ad.Label), ad.Network && balanceLine(sig, ad))),
     k.AddressError && row("Address", h("div", { class: "value" }, h("p", { class: "hint" }, `Its addresses could not be made: ${k.AddressError}`))),
     row("This device", h("div", { class: "value" }, k.Share ? "Holds a share" : "Holds no share")));
+}
+
+// balanceSig is what the open Key's balances are read against: its
+// Conversation and its addresses on Networks, "" when it has none, so
+// there is nothing to read.
+function balanceSig(k) {
+  const on = (k.Addresses ?? []).filter((ad) => ad.Network).map((ad) => `${ad.Network}=${ad.Address}`);
+  return on.length ? `${ts.Open}|${on.join(",")}` : "";
+}
+
+// loadBalances reads the balances of the Key sig is of from the chains;
+// a Bitcoin read can take minutes, while another Key may be opened.
+async function loadBalances(sig) {
+  const conv = sig.slice(0, sig.indexOf("|"));
+  const view = await call("KeyBalance", conv).catch((err) => ({ Problem: callFailed(err) }));
+  if (!tui.balances.has(sig)) return;
+  tui.balances.set(sig, { view });
+  draw();
+}
+
+// balanceLine is the Key's balance at address ad, under it: reading, the
+// amount in its coin with a Refresh, or why it could not be read.
+function balanceLine(sig, ad) {
+  const b = tui.balances.get(sig);
+  if (!b?.view) return h("p", { class: "hint balance" }, "Reading balance…");
+  const refresh = h("button", {
+    class: "link", type: "button",
+    onclick: () => { tui.balances.set(sig, {}); draw(); loadBalances(sig); },
+  }, "Refresh");
+  if (b.view.Problem) return h("div", { class: "balance" }, problemLine(b.view.Problem), refresh);
+  const it = (b.view.Balances ?? []).find((x) => x.Network === ad.Network);
+  if (!it) return null;
+  if (it.Error) return h("div", { class: "balance" }, problemLine({ Message: "Its balance could not be read.", Detail: it.Error }), refresh);
+  const whole = `${it.Amount}${it.Coin ? ` ${it.Coin}` : ""}`;
+  return h("div", { class: "value balance" }, h("span", { title: whole }, `${shortAmount(it.Amount)}${it.Coin ? ` ${it.Coin}` : ""}`), refresh);
+}
+
+// shortAmount is a decimal amount cut to 6 places, marked ~ if cut.
+function shortAmount(amount) {
+  const [whole, frac = ""] = amount.split(".");
+  if (frac.length <= 6) return amount;
+  const kept = frac.slice(0, 6).replace(/0+$/, "");
+  return `~${whole}${kept ? `.${kept}` : ""}`;
 }
 
 // usedFor picks what this device uses Key k for, among the Network types

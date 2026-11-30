@@ -1098,6 +1098,11 @@ func (a *Attached) RemoveNetwork(ctx context.Context, group, conv, alias string)
 	return a.call(ctx, "RemoveNetwork", []any{group, conv, alias})
 }
 
+// KeyBalance implements Node.
+func (a *Attached) KeyBalance(ctx context.Context, group, keyQuery, alias string) (KeyBalances, error) {
+	return get[KeyBalances](a, ctx, "KeyBalance", group, keyQuery, alias)
+}
+
 // GroupSettings implements Node.
 func (a *Attached) GroupSettings(ctx context.Context, group string) (GroupSettings, error) {
 	return get[GroupSettings](a, ctx, "GroupSettings", group)

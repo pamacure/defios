@@ -317,8 +317,17 @@ func TestAnAgentListsNetworksAndReadsTheKeysBalance(t *testing.T) {
 	}
 	b := bals[0].(map[string]any)
 	if b["network"] != "eth" || b["address"] != "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf" || b["balance"] != "1500000000000000000" ||
-		b["unit"] != "wei" || b["amount"] != "1.5" || b["endpoint"] == "" || b["error"] != nil {
+		b["unit"] != "wei" || b["amount"] != "1.5" || b["coin"] != "ETH" || b["endpoint"] == "" || b["error"] != nil {
 		t.Errorf("balance %v", b)
+	}
+	// A front end reads the same balances through the Client.
+	ref := "ecdsa:" + hex.EncodeToString(generator)
+	got2, err := a.client().KeyBalance(context.Background(), ref, "")
+	if err != nil || len(got2.Balances) != 1 || got2.Balances[0].Amount != "1.5" || got2.Balances[0].Coin != "ETH" {
+		t.Errorf("KeyBalance = %+v, %v", got2, err)
+	}
+	if _, err := a.client().KeyBalance(context.Background(), ref, "btc"); err == nil || !strings.Contains(err.Error(), "Network type is ethereum") {
+		t.Errorf("KeyBalance on btc: %v", err)
 	}
 	for i, want := range map[int]string{3: "network btc is bitcoin, but this Key's Network type is ethereum", 4: `no such network: \"nope\"`} {
 		if turn := lastTurn(calls[i]); !strings.Contains(turn, `"is_error":true`) || !strings.Contains(turn, want) {

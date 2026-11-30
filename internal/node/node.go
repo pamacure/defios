@@ -224,6 +224,11 @@ type Node interface {
 	AddNetwork(ctx context.Context, group, conv, alias string, e NetworkEdit) (Network, error)
 	EditNetwork(ctx context.Context, group, conv, alias string, e NetworkEdit) (Network, error)
 	RemoveNetwork(ctx context.Context, group, conv, alias string) error
+	// KeyBalance reads the balance of the Key keyQuery names on its
+	// Network alias, or on each of its Network type with alias "", from
+	// the chain. It needs the Group served, and a Bitcoin read can take
+	// minutes.
+	KeyBalance(ctx context.Context, group, keyQuery, alias string) (KeyBalances, error)
 
 	// A Group's settings: this Node's presence in it and its prune
 	// policy. The Group need not be served; a served one takes a change

@@ -10,6 +10,7 @@ import (
 	"defios.com/internal/config"
 	"defios.com/internal/key"
 	"defios.com/internal/network"
+	"defios.com/internal/serve"
 )
 
 // Network failures a front end tells apart, besides ConfigError and
@@ -245,4 +246,27 @@ func networkOf(n network.Network) Network {
 		out.Confirmations, out.Depth = n.Confirmations, n.Depth()
 	}
 	return out
+}
+
+// KeyBalances is a Key's balance on Networks of its Network type, each
+// a NetworkBalance (ADR 0051).
+type KeyBalances = serve.KeyBalances
+
+// NetworkBalance is a Key's balance on one Network, or why it could not
+// be read.
+type NetworkBalance = serve.NetworkBalance
+
+// KeyBalance reads the balance of the Key keyQuery names on its Network
+// alias, or on each of its Network type with alias "", from the chain,
+// through the Networks' own endpoints. groupAlias must be served.
+func (h *Host) KeyBalance(ctx context.Context, groupAlias, keyQuery, alias string) (KeyBalances, error) {
+	api, err := h.reach(ctx, groupAlias)
+	if err != nil {
+		return KeyBalances{}, err
+	}
+	v, err := api.KeyBalance(ctx, keyQuery, alias)
+	if err != nil {
+		return KeyBalances{}, wrapServed(err)
+	}
+	return v, nil
 }

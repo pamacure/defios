@@ -187,6 +187,17 @@ func (n *fakeNode) TransferTx(_ context.Context, group, keyQuery string, tr node
 	return node.TxSpec{Network: tr.Network, Ethereum: raw}, nil
 }
 
+// KeyBalance gives the Key 1.5 ETH on eth and fails on any other
+// Network named, as reading the chains would.
+func (n *fakeNode) KeyBalance(_ context.Context, group, keyQuery, alias string) (node.KeyBalances, error) {
+	if alias != "" && alias != "eth" {
+		return node.KeyBalances{}, fmt.Errorf("no Network %q", alias)
+	}
+	return node.KeyBalances{Key: keyQuery, NetworkType: "ethereum", Balances: []node.NetworkBalance{
+		{Network: "eth", Chain: "ethereum chain 1", Address: "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf", Balance: "1500000000000000000", Unit: "wei", Amount: "1.5", Coin: "ETH"},
+	}}, nil
+}
+
 // FillTransactions fills an Ethereum transaction's nonce, as reading the
 // chain would.
 func (n *fakeNode) FillTransactions(_ context.Context, group, keyQuery string, txs []node.TxSpec) (node.Filled, error) {
