@@ -50,5 +50,6 @@ This amends [ADR 0029](0029-an-agent-profile-holds-the-whole-agent.md),
   when any Network's read did. The desktop shows each balance under its
   address in a Key's Conversation, read when the Key is first shown and on
   Refresh, never on a timer: a Bitcoin scan is too slow to repeat unasked. An Ethereum
-  balance names its coin for well-known chains (ETH, POL, BNB, AVAX,
-  xDAI) and none for others.
+  balance is in ETH unless it is on a well-known chain whose gas token is
+  another (POL, BNB, AVAX, xDAI): a number with no coin reads worse than
+  ETH, rarely wrong, on a chain this Node does not know.

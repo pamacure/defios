@@ -28,7 +28,7 @@ const (
 	networkBalanceDescription = "Read the balance of this Conversation's Key in its chain's own coin, as JSON: BTC on Bitcoin, SOL on Solana, and on an Ethereum (EVM) Network its gas token, " +
 		"ETH on Ethereum mainnet and most L2s but another coin on some chains. Give network, one of your Node's Networks by alias, or leave it out to read every Network of the Key's Network type. " +
 		"Per Network: the Key's address, balance in the smallest unit (satoshi, lamport or wei) as a decimal string, amount in whole coins of 8, 9 or 18 decimals, " +
-		"coin (BTC, SOL, or the gas token of a well-known EVM chain, absent for another), and the endpoint read. " +
+		"coin (BTC, SOL, or an EVM chain's gas token: ETH unless it is a well-known chain whose own is another, such as POL, BNB, AVAX or xDAI), and the endpoint read. " +
 		"Bitcoin counts only confirmed unspent outputs, as of the block height given, and scans the node's whole UTXO set, which can take minutes; an endpoint that does not offer scantxoutset cannot read it. " +
 		"Solana is as of the latest confirmed block, Ethereum the latest block. Tokens (ERC-20, SPL) are not read. " +
 		"Reading every Network, one that fails gives its error in place of a balance. Read-only."
@@ -238,7 +238,7 @@ func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publ
 	var decimals int
 	switch n.Type {
 	case network.Ethereum:
-		v.Unit, v.Coin, decimals = "wei", gasTokens[n.ChainID], 18
+		v.Unit, v.Coin, decimals = "wei", gasToken(n.ChainID), 18
 		err = ethrpc.Use(ctx, urls, n.ChainID, func(e ethrpc.Endpoint) error {
 			b, err := e.Balance(ctx, v.Address)
 			base, v.Endpoint = b, e.String()
@@ -269,12 +269,18 @@ func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publ
 	return v, nil
 }
 
-// gasTokens are the gas tokens of well-known EVM chains, by chain id; a
-// chain not here has its balance read with no coin named.
-var gasTokens = map[uint64]string{
-	1: "ETH", 10: "ETH", 324: "ETH", 8453: "ETH", 42161: "ETH", 59144: "ETH", 81457: "ETH", 534352: "ETH",
-	17000: "ETH", 84532: "ETH", 421614: "ETH", 11155111: "ETH", 11155420: "ETH",
-	56: "BNB", 100: "xDAI", 137: "POL", 43114: "AVAX",
+// otherGasTokens are the gas tokens of well-known EVM chains whose gas
+// token is not ETH, by chain id.
+var otherGasTokens = map[uint64]string{56: "BNB", 100: "xDAI", 137: "POL", 43114: "AVAX"}
+
+// gasToken names the gas token of EVM chain chainID: ETH, the gas token
+// of Ethereum and most chains like it, unless it is a well-known chain
+// whose own is another.
+func gasToken(chainID uint64) string {
+	if t, ok := otherGasTokens[chainID]; ok {
+		return t
+	}
+	return "ETH"
 }
 
 // wholeUnits is base smallest units as whole coins of decimals places, in

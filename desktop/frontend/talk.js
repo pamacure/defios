@@ -1303,7 +1303,7 @@ function keyDetails(k) {
     h("p", { class: "hint" }, "Only this device sees this name."))
     : h("div", { class: "value" }, k.Alias || h("span", { class: "placeholder" }, "No name"),
       h("button", { class: "link", type: "button", onclick: () => { tui.form.keyAlias = k.Alias; tui.editAlias = true; draw(); } }, "Rename"));
-  const row = (label, ...value) => h("div", { class: "kv" }, h("span", { class: "label" }, label), value);
+  const row = (label, value) => h("div", { class: "kv" }, h("span", { class: "label" }, label), value);
   const sig = balanceSig(k);
   if (sig && !tui.balances.has(sig)) {
     tui.balances.set(sig, {});
@@ -1315,7 +1315,10 @@ function keyDetails(k) {
     row("Used for", usedFor(k)),
     row("Signers", h("div", { class: "value" }, `${k.T} of ${k.N} devices`)),
     row("Public key", copyable(k.PublicKey, "Public key")),
-    (k.Addresses ?? []).map((ad) => row(ad.Label, copyable(ad.Address, ad.Label), ad.Network && balanceLine(sig, ad))),
+    (k.Addresses ?? []).map((ad) => [
+      row(ad.Label, copyable(ad.Address, ad.Label)),
+      ad.Network && row(`Balance on ${ad.Network}`, balanceLine(sig, ad)),
+    ]),
     k.AddressError && row("Address", h("div", { class: "value" }, h("p", { class: "hint" }, `Its addresses could not be made: ${k.AddressError}`))),
     row("This device", h("div", { class: "value" }, k.Share ? "Holds a share" : "Holds no share")));
 }
@@ -1338,19 +1341,20 @@ async function loadBalances(sig) {
   draw();
 }
 
-// balanceLine is the Key's balance at address ad, under it: reading, the
-// amount in its coin with a Refresh, or why it could not be read.
+// balanceLine is the Key's balance at address ad, a row of its own under
+// the address's: reading, the amount in its coin with a Refresh, or why it
+// could not be read.
 function balanceLine(sig, ad) {
   const b = tui.balances.get(sig);
-  if (!b?.view) return h("p", { class: "hint balance" }, "Reading balance…");
+  if (!b?.view) return h("div", { class: "value" }, h("p", { class: "hint" }, "Reading…"));
   const refresh = h("button", {
     class: "link", type: "button",
     onclick: () => { tui.balances.set(sig, {}); draw(); loadBalances(sig); },
   }, "Refresh");
   if (b.view.Problem) return h("div", { class: "balance" }, problemLine(b.view.Problem), refresh);
   const it = (b.view.Balances ?? []).find((x) => x.Network === ad.Network);
-  if (!it) return null;
-  if (it.Error) return h("div", { class: "balance" }, problemLine({ Message: "Its balance could not be read.", Detail: it.Error }), refresh);
+  if (!it) return h("div", { class: "value" }, h("p", { class: "hint" }, "Not read."), refresh);
+  if (it.Error) return h("div", { class: "balance" }, problemLine({ Message: "Could not be read.", Detail: it.Error }), refresh);
   const whole = `${it.Amount}${it.Coin ? ` ${it.Coin}` : ""}`;
   return h("div", { class: "value balance" }, h("span", { title: whole }, `${shortAmount(it.Amount)}${it.Coin ? ` ${it.Coin}` : ""}`), refresh);
 }

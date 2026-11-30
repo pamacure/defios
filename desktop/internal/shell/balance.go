@@ -9,9 +9,8 @@ type KeyBalanceView struct {
 	Problem  *Problem
 }
 
-// AddressBalance is the Key's balance on Network: Amount of Coin ("" when
-// this device does not know an Ethereum chain's gas token), or the Error
-// that Network's read gave.
+// AddressBalance is the Key's balance on Network: Amount of Coin, or the
+// Error that Network's read gave.
 type AddressBalance struct {
 	Network, Address, Amount, Coin, Error string
 }

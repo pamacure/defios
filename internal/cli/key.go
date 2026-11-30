@@ -61,7 +61,7 @@ func keyCommand(g *globals) *cobra.Command {
 or on the one --network names, through the Network's own endpoints, each checked to serve its chain first.
 <key> is curve:hex, the Conversation ID or the alias. It needs the Group served, and writes nothing.
 
-  ethereum  eth_getBalance at the latest block, in wei; the coin is named for well-known chains.
+  ethereum  eth_getBalance at the latest block, in wei; ETH, or the gas token of a well-known chain whose own is another.
   solana    getBalance at the confirmed commitment, in lamports.
   bitcoin   scantxoutset over the Key's address: confirmed outputs only. It scans the node's whole
             UTXO set, which takes minutes on mainnet, and a hosted endpoint may not offer it.
