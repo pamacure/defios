@@ -32,17 +32,21 @@ const (
 // this is how long a write waits before failing.
 func ApplyTimeout() time.Duration { return timing.apply }
 
-// timing is the §4.2 timeouts: the spec's, but shorter in a test binary,
-// where Groups form, lose a majority and queue writes many times over and
-// every Node is on loopback.
+// timing is the §4.2 timeouts, with ADR 0057's heartbeat and election
+// timeouts, but shorter in a test binary, where Groups form, lose a
+// majority and queue writes many times over and every Node is on loopback.
+// Every Node of a Group runs the same values: a follower must wait well
+// past the gap between its leader's heartbeats.
 var timing = func() struct{ apply, heartbeat, election time.Duration } {
 	if testing.Testing() {
 		return struct{ apply, heartbeat, election time.Duration }{2 * time.Second, 100 * time.Millisecond, 500 * time.Millisecond}
 	}
-	return struct{ apply, heartbeat, election time.Duration }{10 * time.Second, 500 * time.Millisecond, 2 * time.Second}
+	return struct{ apply, heartbeat, election time.Duration }{10 * time.Second, 2 * time.Second, 4 * time.Second}
 }()
 
-// §4.2 knobs.
+// §4.2 knobs. Raft heartbeats each follower every tenth to fifth of
+// heartbeatTimeout, and a follower that hears nothing for one to two of
+// them calls an election.
 var (
 	heartbeatTimeout = timing.heartbeat
 	electionTimeout  = timing.election
