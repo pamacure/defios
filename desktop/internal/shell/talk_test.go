@@ -562,12 +562,12 @@ func TestARowCountsWhatWasWrittenPastTheReadMarkAndTheOpenOneShowsNone(t *testin
 		t.Fatalf("open Conversation counted: %+v", c)
 	}
 	// Read to its end, it stays read once left; a Conversation not open
-	// is not marked.
+	// is not marked, and says so, so the page does not take it as read.
 	if err := s.ReadTo(node.GroupTalk, ts.Items[0].Seq); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReadTo(k.ConversationID, 99); err != nil {
-		t.Fatal(err)
+	if err := s.ReadTo(k.ConversationID, 99); err == nil {
+		t.Fatal("a Conversation not open was marked without a refusal")
 	}
 	ts = s.OpenConversation(k.ConversationID)
 	if c := row(ts, node.GroupTalk); c.Unread != 0 || c.UnreadAutomated {

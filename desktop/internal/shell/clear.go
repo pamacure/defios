@@ -10,7 +10,8 @@ import (
 // one or all of them (ADR 0036). It closes their live Transcripts, which
 // are kept, and leaves the talk as it is.
 
-// errNotOpen: Clear named a Conversation that is no longer the one open.
+// errNotOpen: Clear or ReadTo named a Conversation that is no longer the
+// one open.
 var errNotOpen = errors.New("shell: that conversation is no longer open")
 
 // ClearView is whom Clear can clear in the open Conversation: Agents are

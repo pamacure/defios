@@ -20,7 +20,8 @@ func (s *Shell) OpenConversation(conv string) TalkState { return s.talk.openConv
 
 // ReadTo marks conv's talk read up to seq on the Node, as the page shows
 // it read to there: conv is open and its end is in view. A conv no longer
-// open is left as it is, as the page moved on before this came.
+// open is left as it is, as the page moved on before this came, and is
+// refused, so the page does not take it as read and marks it next time.
 func (s *Shell) ReadTo(conv string, seq uint64) error { return s.talk.readTo(conv, seq) }
 
 // SendMessage sends text to the open Conversation.
@@ -109,8 +110,11 @@ func (t *talk) setLivery(party, livery string) TalkState {
 
 func (t *talk) readTo(conv string, seq uint64) error {
 	a, ok := t.now()
-	if !ok || a.conv != conv || seq == 0 {
+	if !ok || seq == 0 {
 		return nil
+	}
+	if a.conv != conv {
+		return errNotOpen
 	}
 	return a.n.MarkRead(t.ctx, a.group, conv, seq)
 }
