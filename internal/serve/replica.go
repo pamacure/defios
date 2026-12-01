@@ -239,6 +239,7 @@ func (s *server) join(ctx context.Context, replica *raftx.Replica, store *cosl.S
 		s.opts.Logf("serve: signing membership.join: %v", err)
 		return
 	}
+	waiting := false // "waiting" is logged once, not every attempt
 	for {
 		attempt, cancel := context.WithTimeout(ctx, 30*time.Second)
 		pos, appended, err := s.joinOnce(attempt, replica, store, signed)
@@ -252,7 +253,10 @@ func (s *server) join(ctx context.Context, replica *raftx.Replica, store *cosl.S
 		case errors.Is(err, raftx.ErrClosed), ctx.Err() != nil:
 			return
 		case errors.Is(err, raftx.ErrNoLeader), errors.Is(err, raftx.ErrNotCaughtUp):
-			s.opts.Logf("serve: membership.join waiting for a majority of the Group's Nodes")
+			if !waiting {
+				waiting = true
+				s.opts.Logf("serve: membership.join waiting for a majority of the Group's Nodes")
+			}
 		default:
 			s.opts.Logf("serve: membership.join: %v", err)
 			return

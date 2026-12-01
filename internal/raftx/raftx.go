@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -158,8 +157,7 @@ func Open(o Options) (*Replica, error) {
 	conf.SnapshotInterval = snapshotInterval
 	conf.SnapshotThreshold = snapshotThreshold
 	conf.TrailingLogs = trailingLogs
-	conf.LogOutput = &logWriter{logf: o.Logf}
-	conf.LogLevel = "WARN"
+	conf.Logger = newLogger(o.Logf)
 
 	// Everything opened below is released on any later failure.
 	var cleanup []func()
@@ -175,7 +173,7 @@ func Open(o Options) (*Replica, error) {
 		return nil, fmt.Errorf("raftx: raft.db: %w", err)
 	}
 	cleanup = append(cleanup, func() { logs.Close() })
-	snaps, err := raft.NewFileSnapshotStore(filepath.Join(o.Dir, "raft-snap"), snapshotRetain, conf.LogOutput)
+	snaps, err := raft.NewFileSnapshotStoreWithLogger(filepath.Join(o.Dir, "raft-snap"), snapshotRetain, conf.Logger)
 	if err != nil {
 		return fail(fmt.Errorf("raftx: raft-snap: %w", err))
 	}
@@ -183,7 +181,7 @@ func Open(o Options) (*Replica, error) {
 	if err != nil {
 		return fail(err)
 	}
-	trans := raft.NewNetworkTransport(stream, transportPool, transportTimeout, conf.LogOutput)
+	trans := raft.NewNetworkTransportWithLogger(stream, transportPool, transportTimeout, conf.Logger)
 	cleanup = append(cleanup, func() { trans.Close() })
 
 	// Identical voter list on every Node (§4.2); a retry on a Node that
@@ -208,7 +206,7 @@ func Open(o Options) (*Replica, error) {
 		return fail(fmt.Errorf("raftx: %w", err))
 	}
 	cleanup = append(cleanup, func() { r.raft.Shutdown().Error() })
-	r.observeLeader()
+	r.observe()
 	cleanup = append(cleanup, r.stopObserving)
 	r.forward, err = newForwardGate(r)
 	if err != nil {
@@ -227,28 +225,52 @@ func (r *Replica) Leader() (identity.ID, bool) {
 	return nodeID, err == nil
 }
 
-// observeLeader signals leaderKnown whenever Raft learns of a leader. An
-// observation that finds the signal already pending is dropped: one is
-// enough to wake the reader.
-func (r *Replica) observeLeader() {
+// observe signals leaderKnown whenever Raft learns of a leader, and logs
+// the Group's health as it changes (health). A leader signal that finds
+// one already pending is dropped: one is enough to wake the reader.
+func (r *Replica) observe() {
 	r.leaderKnown = make(chan struct{}, 1)
-	r.observed = make(chan raft.Observation, 1)
+	// Raft drops an observation that finds this full rather than wait, so
+	// it holds more than a burst of them.
+	r.observed = make(chan raft.Observation, 64)
 	r.observer = raft.NewObserver(r.observed, false, func(o *raft.Observation) bool {
-		l, ok := o.Data.(raft.LeaderObservation)
-		return ok && l.LeaderID != ""
+		switch o.Data.(type) {
+		case raft.LeaderObservation, raft.FailedHeartbeatObservation, raft.ResumedHeartbeatObservation:
+			return true
+		}
+		return false
 	})
 	r.raft.RegisterObserver(r.observer)
+	h := newHealth(r.opts.Logf, serverID(r.opts.Self), r.opts.Roster)
 	go func() {
-		for range r.observed {
+		grace := time.After(leaderlessGrace) // armed while no leader is known
+		for {
 			select {
-			case r.leaderKnown <- struct{}{}:
-			default:
+			case o, ok := <-r.observed:
+				if !ok {
+					return
+				}
+				h.observe(o.Data)
+				if l, ok := o.Data.(raft.LeaderObservation); ok {
+					if l.LeaderID == "" {
+						grace = time.After(leaderlessGrace)
+						continue
+					}
+					grace = nil
+					select {
+					case r.leaderKnown <- struct{}{}:
+					default:
+					}
+				}
+			case <-grace:
+				grace = nil
+				h.leaderless()
 			}
 		}
 	}()
 }
 
-// stopObserving ends observeLeader's goroutine. Raft sends nothing to an
+// stopObserving ends observe's goroutine. Raft sends nothing to an
 // observer once it is deregistered.
 func (r *Replica) stopObserving() {
 	r.raft.DeregisterObserver(r.observer)
@@ -512,18 +534,4 @@ func (r *Replica) Close() error {
 		err = cerr
 	}
 	return err
-}
-
-// logWriter turns raft's log lines into Logf calls.
-type logWriter struct {
-	logf func(string, ...any)
-}
-
-func (w *logWriter) Write(p []byte) (int, error) {
-	for _, line := range strings.Split(strings.TrimRight(string(p), "\n"), "\n") {
-		if line != "" {
-			w.logf("raft: %s", line)
-		}
-	}
-	return len(p), nil
 }
