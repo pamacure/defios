@@ -99,7 +99,7 @@ func Build(spec Spec, nets []network.Network, book *Book) (*coslv1.SignRequest, 
 	if out.DeadlineSeconds == 0 {
 		out.DeadlineSeconds = DefaultDeadlineSeconds
 	}
-	txs, _, err := Normalize(spec.Transactions, book)
+	txs, _, err := Normalize(spec.Transactions, nets, book)
 	if err != nil {
 		return nil, err
 	}
@@ -1079,7 +1079,12 @@ func describeBitcoin(in *coslv1.BitcoinIntent, c network.Chain, book *Book) []st
 		out += x.AmountSats
 	}
 	if out <= sum && sum <= maxSats {
-		lines = append(lines, fmt.Sprintf("fee %d sats", sum-out))
+		fee := fmt.Sprintf("fee %s", coins(fmt.Sprint(sum-out), "sats", BitcoinDecimals, "BTC"))
+		if vsize, ok := BitcoinVsize(in); ok {
+			rate := new(big.Rat).SetFrac64(int64(sum-out), int64(vsize))
+			fee += fmt.Sprintf(", about %s sat/vB at an estimated %d vB", rate.FloatString(1), vsize)
+		}
+		lines = append(lines, fee)
 	}
 	if in.LockTime != 0 {
 		lines = append(lines, fmt.Sprintf("lock_time %d", in.LockTime))

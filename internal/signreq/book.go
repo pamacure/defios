@@ -77,22 +77,23 @@ func (b *Book) find(ref string) (BookKey, error) {
 	return BookKey{}, fmt.Errorf("Key alias %q is on %s: name the Key by its Workspace name", ref, strings.Join(names, " and "))
 }
 
-// recipient is the address, on a Network of type typ, of the Key ref
-// names. A Key this Node uses for another Network type is refused: paying
-// it on this chain is likely a mistake.
-func (b *Book) recipient(ref, typ string) (string, error) {
+// recipient is the address, on Network n, of the Key ref names: n's type
+// and, for Bitcoin, its bitcoin network are all that is read. A Key this
+// Node uses for another Network type is refused: paying it on this chain
+// is likely a mistake.
+func (b *Book) recipient(ref string, n network.Network) (string, error) {
 	k, err := b.find(ref)
 	if err != nil {
 		return "", err
 	}
-	if k.NetworkType != typ {
-		return "", fmt.Errorf("Key %s is for %s, not %s: it has no %s address to pay", k.name(), k.NetworkType, typ, typ)
+	if k.NetworkType != n.Type {
+		return "", fmt.Errorf("Key %s is for %s, not %s: it has no %s address to pay", k.name(), k.NetworkType, n.Type, n.Type)
 	}
-	a, err := TypeAddress(k.Key.PublicKey, typ)
+	a, err := networkAddress(n, k.Key.PublicKey)
 	if err != nil {
 		return "", fmt.Errorf("Key %s: %w", k.name(), err)
 	}
-	return a.Address, nil
+	return a, nil
 }
 
 // label is how a decoded transaction marks addr, an address on chain c:
@@ -120,8 +121,8 @@ func (b *Book) label(c network.Chain, addr string) string {
 
 // recipientField reads a recipient given as an address string, returned as
 // it is, or as {"key": "<Key alias or Workspace name>"}, returned as that
-// Key's address on a Network of type typ.
-func (b *Book) recipientField(raw json.RawMessage, typ string) (string, error) {
+// Key's address on Network n (recipient).
+func (b *Book) recipientField(raw json.RawMessage, n network.Network) (string, error) {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		return s, nil
@@ -132,7 +133,7 @@ func (b *Book) recipientField(raw json.RawMessage, typ string) (string, error) {
 	if err := strictJSON(raw, &ref); err != nil || ref.Key == "" {
 		return "", errors.New(`give an address, or {"key": "<Key alias or Workspace name>"} to pay one of the Group's Keys`)
 	}
-	return b.recipient(ref.Key, typ)
+	return b.recipient(ref.Key, n)
 }
 
 // Decimals of a chain's own coin: an EVM chain's gas token, SOL, BTC.
@@ -232,7 +233,7 @@ func (b *Book) solanaTransfer(raw json.RawMessage) (map[string]any, error) {
 	if len(in.To) == 0 {
 		return nil, errors.New("a transfer needs to")
 	}
-	to, err := b.recipientField(in.To, network.Solana)
+	to, err := b.recipientField(in.To, network.Network{Type: network.Solana})
 	if err != nil {
 		return nil, fmt.Errorf("to: %v", err)
 	}

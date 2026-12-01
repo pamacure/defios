@@ -18,11 +18,12 @@ import (
 // sign fill, as a person or an agent. An Ethereum intent may describe a
 // contract call as call, which the Node encodes into data, and may give
 // its bytes fields as 0x hex. It may name its recipient by Key and give
-// its amount in whole coins, and a Solana intent may give a transfer
-// instruction, which book resolves (ADR 0053). calls are each
-// transaction's call, parsed, nil where it gave none. Bitcoin intents are
-// passed through as they are.
-func Normalize(txs []TxSpec, book *Book) (out []TxSpec, calls []*evmabi.Func, err error) {
+// its amount in whole coins, as may a Bitcoin intent's outputs, and a
+// Solana intent may give a transfer instruction, which book resolves (ADR
+// 0053). A Bitcoin output's Key is resolved on the bitcoin network of the
+// Network of nets its transaction names, or else the one it states. calls
+// are each transaction's call, parsed, nil where it gave none.
+func Normalize(txs []TxSpec, nets []network.Network, book *Book) (out []TxSpec, calls []*evmabi.Func, err error) {
 	out = make([]TxSpec, len(txs))
 	calls = make([]*evmabi.Func, len(txs))
 	for i, t := range txs {
@@ -32,6 +33,10 @@ func Normalize(txs []TxSpec, book *Book) (out []TxSpec, calls []*evmabi.Func, er
 		}
 		if len(t.Solana) > 0 {
 			out[i].Solana, err = normalizeSolana(t.Solana, book)
+		}
+		if len(t.Bitcoin) > 0 {
+			n, _ := network.Get(nets, t.Network)
+			out[i].Bitcoin, err = normalizeBitcoin(t.Bitcoin, n.BitcoinNetwork, book)
 		}
 		if err != nil {
 			return nil, nil, invalidf("transaction %d: %v", i, err)
@@ -80,6 +85,68 @@ func normalizeSolana(raw json.RawMessage, book *Book) (json.RawMessage, error) {
 	return json.Marshal(fields)
 }
 
+// normalizeBitcoin is one Bitcoin intent's JSON with each output given as
+// {"to": <recipient>, "amount": "<BTC>"} written as its address and
+// amountSats; to and address, and amount and amountSats, are each one or
+// the other. A recipient by Key is its P2WPKH address on net, or, with net
+// "", on the network the intent states. JSON that is not an object with
+// an outputs array is returned as it is, for protojson to refuse.
+func normalizeBitcoin(raw json.RawMessage, net string, book *Book) (json.RawMessage, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		return raw, nil
+	}
+	var outs []map[string]json.RawMessage
+	if json.Unmarshal(fields["outputs"], &outs) != nil {
+		return raw, nil
+	}
+	if net == "" {
+		json.Unmarshal(fields["network"], &net)
+	}
+	changed := false
+	for i, o := range outs {
+		if o == nil {
+			continue
+		}
+		if to, ok := o["to"]; ok {
+			if _, ok := o["address"]; ok {
+				return nil, fmt.Errorf("output %d: give to or address, not both", i)
+			}
+			if net == "" && bytes.HasPrefix(bytes.TrimSpace(to), []byte("{")) {
+				return nil, fmt.Errorf("output %d: a recipient by Key needs the bitcoin network: name one of your Node's Networks", i)
+			}
+			addr, err := book.recipientField(to, network.Network{Type: network.Bitcoin, BitcoinNetwork: net})
+			if err != nil {
+				return nil, fmt.Errorf("output %d: to: %v", i, err)
+			}
+			delete(o, "to")
+			o["address"], _ = json.Marshal(addr)
+			changed = true
+		}
+		if v, ok := o["amount"]; ok {
+			if _, ok := o["amountSats"]; ok {
+				return nil, fmt.Errorf("output %d: give amount (in BTC) or amountSats, not both", i)
+			}
+			var s string
+			if json.Unmarshal(v, &s) != nil {
+				return nil, fmt.Errorf(`output %d: amount must be a string of BTC, such as "0.01", so it is not rounded`, i)
+			}
+			sats, err := BaseUnits(s, BitcoinDecimals)
+			if err != nil {
+				return nil, fmt.Errorf("output %d: %v", i, err)
+			}
+			delete(o, "amount")
+			o["amountSats"], _ = json.Marshal(sats.String())
+			changed = true
+		}
+	}
+	if !changed {
+		return raw, nil
+	}
+	fields["outputs"], _ = json.Marshal(outs)
+	return json.Marshal(fields)
+}
+
 // strictJSON decodes raw into v, refusing a field v does not have.
 func strictJSON(raw json.RawMessage, v any) error {
 	d := json.NewDecoder(bytes.NewReader(raw))
@@ -102,7 +169,7 @@ func NormalizeEthereum(raw json.RawMessage, book *Book) (json.RawMessage, *evmab
 		return raw, nil, nil
 	}
 	if v, ok := fields["to"]; ok && bytes.HasPrefix(bytes.TrimSpace(v), []byte("{")) {
-		addr, err := book.recipientField(v, network.Ethereum)
+		addr, err := book.recipientField(v, network.Network{Type: network.Ethereum})
 		if err != nil {
 			return nil, nil, fmt.Errorf("to: %v", err)
 		}

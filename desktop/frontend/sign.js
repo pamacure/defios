@@ -269,9 +269,8 @@ async function toggleRun(j) {
 
 const blankTx = () => ({ network: "", mode: "transfer", to: "", amount: "", data: "", sig: "", args: [], intent: "" });
 
-// MODES are the ways to write a transaction, by its chain: a Bitcoin
-// payment needs its inputs chosen, so its intent is written out.
-const MODES = { ethereum: ["transfer", "call", "intent"], solana: ["transfer", "intent"] };
+// MODES are the ways to write a transaction, by its chain.
+const MODES = { ethereum: ["transfer", "call", "intent"], solana: ["transfer", "intent"], bitcoin: ["transfer", "intent"] };
 const MODE_LABEL = { transfer: "Transfer", call: "Contract call", intent: "Intent JSON" };
 const modesOf = (type) => MODES[type] ?? ["intent"];
 const modeOf = (tx, type) => (modesOf(type).includes(tx.mode) ? tx.mode : modesOf(type)[0]);
@@ -480,9 +479,10 @@ function txFields(tx, i) {
 }
 
 function transferFields(tx, i, type) {
-  const unit = type === "solana" ? "lamports" : "wei";
+  const unit = { solana: "lamports", bitcoin: "sats" }[type] ?? "wei";
+  const to = { solana: "Solana address", bitcoin: "Bitcoin address" }[type] ?? "0x address";
   return [
-    h("label", {}, "To", field(tx, "to", { required: true, "data-field": `to-${i}`, placeholder: type === "solana" ? "Solana address" : "0x address" })),
+    h("label", {}, "To", field(tx, "to", { required: true, "data-field": `to-${i}`, placeholder: to })),
     h("label", {}, `Amount (${unit})`, field(tx, "amount", { required: true, inputmode: "numeric", "data-field": `amount-${i}`, placeholder: "0" })),
     type === "ethereum" && h("label", {}, "Data (optional hex)", field(tx, "data", { "data-field": `data-${i}`, placeholder: "0x" })),
   ];
@@ -513,7 +513,7 @@ function intentFields(tx, i, type) {
     h("label", {}, `Intent (${type || "chain"} JSON)`,
       field(tx, "intent", { rows: 1, required: true, class: "field mono", "data-field": `intent-${i}`, placeholder: type === "bitcoin" ? '{"inputs": [...], "outputs": [...]}' : "{ ... }" }, "textarea")),
     h("p", { class: "hint" }, type === "bitcoin"
-      ? "A Bitcoin payment needs its inputs chosen, so it is written out as the chain's intent. Fill completes the fees."
+      ? "Give the outputs; Fill chooses the Key's coins, the fee and change. Give inputs too to spend chosen coins."
       : "The transaction as the chain's intent, as defios sign propose --transactions takes it. Fill completes what it leaves out."),
   ];
 }
@@ -524,6 +524,7 @@ function review() {
     h("p", { class: "reason" }, form.reason.trim()),
     f.Review.map((rv, i) => h("section", { class: "tx-review" },
       h("strong", {}, `${i + 1}. ${rv.Network}${rv.Chain ? ` · ${rv.Chain}` : ""}`),
+      rv.Lines?.length > 0 && h("ul", { class: "lines" }, rv.Lines.map((l) => h("li", {}, l))),
       h("dl", {}, rv.Fields.map((fd) => [
         h("dt", {}, fd.Name, rv.Filled.includes(fd.Name) && h("span", { class: "chip ok" }, "filled")),
         h("dd", {}, h("code", {}, fd.Value)),

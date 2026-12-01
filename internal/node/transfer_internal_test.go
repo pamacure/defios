@@ -93,10 +93,24 @@ func TestATransferWithBadFieldsIsInvalid(t *testing.T) {
 		{"solana", key, Transfer{To: "not base58!", Amount: "1"}},
 		{"solana", key, Transfer{To: "11111111111111111111111111111112", Amount: "18446744073709551616"}},
 		{"solana", make([]byte, 33), Transfer{To: "11111111111111111111111111111112", Amount: "1"}},
-		{"bitcoin", nil, Transfer{To: "bc1q", Amount: "1"}},
+		{"bitcoin", nil, Transfer{To: "bc1q", Amount: "0"}},
+		{"bitcoin", nil, Transfer{To: "bc1q", Amount: "1", Data: "0x01"}},
+		{"ton", nil, Transfer{To: "x", Amount: "1"}},
 	} {
 		if _, err := transferTx(c.typ, c.pub, c.tr); !errors.As(err, new(*InvalidError)) {
 			t.Errorf("%s %+v: %v; want InvalidError", c.typ, c.tr, err)
 		}
+	}
+}
+
+// A Bitcoin transfer is its one output, which Fill completes with the Key's
+// coins, the fee and change.
+func TestABitcoinTransferIsItsOutput(t *testing.T) {
+	tx, err := transferTx("bitcoin", nil, Transfer{Network: "btc", To: " bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4 ", Amount: "150000"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(tx.Bitcoin) != `{"outputs":[{"address":"bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4","amountSats":"150000"}]}` || tx.Ethereum != nil || tx.Solana != nil {
+		t.Fatalf("tx = %s", tx.Bitcoin)
 	}
 }

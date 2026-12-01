@@ -402,3 +402,51 @@ func derInts(r, s []byte) []byte {
 	body := append(enc(r), enc(s)...)
 	return append([]byte{0x30, byte(len(body))}, body...)
 }
+
+// p2wpkhWitness is the witness an input spending a P2WPKH output is taken
+// to carry: its item count, a 72-byte signature and a 33-byte key, each
+// with its length. Signatures are often a byte shorter, so an estimate
+// from it may run a vbyte high per input.
+const p2wpkhWitness = 1 + 1 + 72 + 1 + 33
+
+// BitcoinVsize is the estimated virtual size, in vB, of in signed: every
+// input spends a P2WPKH output, the one script a Key signs for. ok is false
+// when an output's address does not decode on in's network.
+func BitcoinVsize(in *coslv1.BitcoinIntent) (vsize int, ok bool) {
+	scripts := make([][]byte, len(in.Outputs))
+	for i, o := range in.Outputs {
+		s, err := OutputScript(in.Network, o.Address)
+		if err != nil {
+			return 0, false
+		}
+		scripts[i] = s
+	}
+	return EstimateP2WPKHVsize(len(in.Inputs), scripts), true
+}
+
+// EstimateP2WPKHVsize is the virtual size, in vB, of a segwit transaction
+// spending inputs P2WPKH outputs and paying outputs, these scripts.
+func EstimateP2WPKHVsize(inputs int, outputs [][]byte) int {
+	// version, lock_time, the counts, and per input its outpoint, empty
+	// scriptSig and sequence
+	base := 4 + 4 + varIntLen(inputs) + varIntLen(len(outputs)) + inputs*(32+4+1+4)
+	for _, o := range outputs {
+		base += 8 + varIntLen(len(o)) + len(o)
+	}
+	witness := 2 + inputs*p2wpkhWitness // marker and flag, then each input's
+	return (base*4 + witness + 3) / 4
+}
+
+func varIntLen(n int) int {
+	switch {
+	case n < 0xfd:
+		return 1
+	case n <= 0xffff:
+		return 3
+	}
+	return 5
+}
+
+// P2WPKHDust is Bitcoin Core's dust threshold for a P2WPKH output at its
+// 3 sat/vB dust relay fee: smaller, nodes will not relay it.
+const P2WPKHDust = 294

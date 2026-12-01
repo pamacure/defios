@@ -440,13 +440,6 @@ func TestSolanaEnforcesTheGenesisHash(t *testing.T) {
 	}
 }
 
-func TestBitcoinIsRefused(t *testing.T) {
-	_, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"btc","bitcoin":{}}]`), at(), nil)
-	if err == nil || !strings.Contains(err.Error(), "transaction 0 (bitcoin mainnet)") || !strings.Contains(err.Error(), "indexer") || !strings.Contains(err.Error(), "Plugin") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 func TestRefusesWhatSignProposeWould(t *testing.T) {
 	for name, tc := range map[string]struct {
 		k    key.Key

@@ -156,7 +156,7 @@ func TestSendSkipsANodeOnAnotherChain(t *testing.T) {
 }
 
 // Balance scans the UTXO set for the address's descriptor and gives its
-// total in satoshis exactly, and the height scanned at; an address that
+// total in satoshis exactly, Unspents each output in it, and the height scanned at; an address that
 // could close the descriptor is refused before any call.
 func TestBalanceScansTheUTXOSetForTheAddress(t *testing.T) {
 	var params []any
@@ -165,7 +165,9 @@ func TestBalanceScansTheUTXOSetForTheAddress(t *testing.T) {
 			t.Errorf("called %s", m)
 		}
 		params = p
-		return json.RawMessage(`{"success":true,"height":870000,"total_amount":0.29000001,"unspents":[]}`), ""
+		return json.RawMessage(`{"success":true,"height":870000,"total_amount":0.29000001,"unspents":[` +
+			`{"txid":"` + strings.Repeat("AB", 32) + `","vout":1,"scriptPubKey":"0014751e76e8199196d454941c45d1b3a323f1433bd6","amount":0.29,"height":869000},` +
+			`{"txid":"` + strings.Repeat("cd", 32) + `","vout":0,"scriptPubKey":"0014751e76e8199196d454941c45d1b3a323f1433bd6","amount":0.00000001,"height":869001}]}`), ""
 	})
 	var sats, height uint64
 	err := btcrpc.Use(context.Background(), []string{url}, "mainnet", func(e btcrpc.Endpoint) (err error) {
@@ -175,10 +177,35 @@ func TestBalanceScansTheUTXOSetForTheAddress(t *testing.T) {
 	if err != nil || sats != 29000001 || height != 870000 {
 		t.Fatalf("balance %d at %d, %v", sats, height, err)
 	}
+	var outs []btcrpc.Unspent
+	if outs, _, err = (btcrpc.Endpoint{URL: url}).Unspents(context.Background(), "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"); err != nil || len(outs) != 2 ||
+		outs[0].Txid != strings.Repeat("ab", 32) || outs[0].Vout != 1 || outs[0].AmountSats != 29000000 || len(outs[0].ScriptPubKey) != 22 || outs[1].AmountSats != 1 {
+		t.Errorf("unspents %+v, %v", outs, err)
+	}
 	if descs, _ := params[1].([]any); params[0] != "start" || len(descs) != 1 || descs[0] != "addr(bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4)" {
 		t.Errorf("params %v", params)
 	}
 	if _, _, err := (btcrpc.Endpoint{URL: url}).Balance(context.Background(), "bc1q)#x"); err == nil {
 		t.Error("an address with a ) must be refused")
+	}
+}
+
+// FeeRate is estimatesmartfee's BTC per kvB in sat/vB, exactly; a node with
+// too little data to estimate is an error saying so.
+func TestFeeRateIsInSatPerVByte(t *testing.T) {
+	answer := `{"feerate":0.00012345,"blocks":6}`
+	url := node(t, func(m string, p []any) (any, string) {
+		if m != "estimatesmartfee" || len(p) != 1 || p[0] != float64(6) {
+			t.Errorf("called %s %v", m, p)
+		}
+		return json.RawMessage(answer), ""
+	})
+	rate, err := (btcrpc.Endpoint{URL: url}).FeeRate(context.Background(), 6)
+	if err != nil || rate.FloatString(3) != "12.345" {
+		t.Fatalf("rate %v, %v", rate, err)
+	}
+	answer = `{"errors":["Insufficient data or no feerate found"],"blocks":0}`
+	if _, err := (btcrpc.Endpoint{URL: url}).FeeRate(context.Background(), 6); err == nil || !strings.Contains(err.Error(), "Insufficient data") {
+		t.Fatalf("err = %v", err)
 	}
 }

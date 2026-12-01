@@ -16,11 +16,11 @@ import (
 
 // Transfer is a payment to propose, as a person states it: on Network, one
 // of the Key's Conversation's Networks by alias, To an address, of Amount
-// in the chain's least unit (wei, lamports), with Data, Ethereum call data
-// as hex. Or, on Ethereum, a contract call: Call, the function's signature,
-// and Args, its arguments written out (internal/evmabi), make the Data. A
-// Bitcoin payment needs its inputs chosen, so it is no Transfer: its intent
-// is written out.
+// in the chain's least unit (wei, lamports, sats), with Data, Ethereum call
+// data as hex. Or, on Ethereum, a contract call: Call, the function's
+// signature, and Args, its arguments written out (internal/evmabi), make
+// the Data. A Bitcoin payment is its one output: Fill chooses its coins,
+// fee and change.
 type Transfer struct {
 	Network, To, Amount, Data string
 	Call                      string
@@ -99,17 +99,29 @@ func transferTx(typ string, pub []byte, tr Transfer) (TxSpec, error) {
 			return tx, invalidf("the amount is too large")
 		}
 		intent = map[string]any{"instructions": []any{signreq.SystemTransfer(base58.Encode(pub), base58.Encode(to), amount.Uint64())}}
+	case network.Bitcoin:
+		if strings.TrimSpace(tr.Call) != "" || strings.TrimSpace(tr.Data) != "" {
+			return tx, invalidf("a Bitcoin payment carries no call or data")
+		}
+		if amount.Sign() == 0 {
+			return tx, invalidf("the amount must be more than 0 sats")
+		}
+		// Fill chooses the Key's coins, the fee and change (ADR 0054).
+		intent = map[string]any{"outputs": []any{map[string]any{"address": strings.TrimSpace(tr.To), "amountSats": amount.String()}}}
 	default:
-		return tx, invalidf("a %s payment needs its inputs chosen: write its intent out", typ)
+		return tx, invalidf("no transfer on a %s Network: write its intent out", typ)
 	}
 	raw, err := json.Marshal(intent)
 	if err != nil {
 		return tx, err
 	}
-	if typ == network.Ethereum {
+	switch typ {
+	case network.Ethereum:
 		tx.Ethereum = raw
-	} else {
+	case network.Solana:
 		tx.Solana = raw
+	case network.Bitcoin:
+		tx.Bitcoin = raw
 	}
 	return tx, nil
 }

@@ -14,7 +14,7 @@ import (
 // signreq.ErrAmbiguous (a msg_id prefix naming none or two),
 // signreq.ErrInvalid and signreq.ErrCurveMismatch (a request the writer
 // refuses), signreq.ErrNotSigned (nothing to broadcast yet),
-// chainfill.ErrBitcoin, key.ErrUnknown and key.ErrAmbiguous,
+// key.ErrUnknown and key.ErrAmbiguous,
 // network.ErrUnknown, network.ErrInvalid and network.ErrNoChain (no
 // Network of this Node's for a chain), session.ErrAlreadyRefused,
 // session.ErrAlreadyAccepted, session.ErrSignerSetFull,

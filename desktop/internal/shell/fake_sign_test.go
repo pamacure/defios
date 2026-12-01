@@ -199,7 +199,7 @@ func (n *fakeNode) KeyBalance(_ context.Context, group, keyQuery, alias string) 
 }
 
 // FillTransactions fills an Ethereum transaction's nonce, as reading the
-// chain would.
+// chain would, and passes a Bitcoin one through with its lines.
 func (n *fakeNode) FillTransactions(_ context.Context, group, keyQuery string, txs []node.TxSpec) (node.Filled, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -207,7 +207,9 @@ func (n *fakeNode) FillTransactions(_ context.Context, group, keyQuery string, t
 	out := node.Filled{}
 	for i, tx := range txs {
 		if tx.Bitcoin != nil {
-			return node.Filled{}, chainfill.ErrBitcoin
+			out.Transactions = append(out.Transactions, tx)
+			out.Notes = append(out.Notes, chainfill.Note{Index: i, Network: tx.Network, Chain: "bitcoin mainnet", Filled: []string{"inputs"}, Lines: []string{"output 0 bc1q… (Key cold)"}})
+			continue
 		}
 		if tx.Ethereum != nil {
 			var in map[string]any

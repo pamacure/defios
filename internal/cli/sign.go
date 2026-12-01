@@ -11,7 +11,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"defios.com/internal/chainfill"
 	"defios.com/internal/cosl"
 	"defios.com/internal/key"
 	"defios.com/internal/network"
@@ -355,13 +354,23 @@ whatever its value (nonce 0 is kept). Nothing is proposed or written.
             next given one, are an error.
   solana    feePayer (the Key's address), recentBlockhash (finalized), cluster and genesisHash. The
             instructions are yours.
+  bitcoin   network, and, with no inputs given, inputs: the Key's confirmed coins, largest first,
+            found by scantxoutset (minutes on mainnet), and change back to the Key's address unless
+            it would be dust, at feeRate (sat/vB, a string, dropped once used) or else the rate
+            estimatesmartfee gives for 6 blocks. The outputs are yours. Coins one transaction spends
+            are not offered to the next; coins still in a request not yet mined are not known.
 
 The nonce and recentBlockhash are read again when the signing Session starts, so a request waiting
 for accepts does not go stale.
-  bitcoin   refused: choosing inputs and a fee needs an indexer, which is a Plugin's job.
+
+A recipient may be {"key": "<Key alias or Workspace name>"}, one of this Group's Keys, whose address
+is filled in: an ethereum to, a solana {"transfer": {"to": ..., "amount": "<SOL>"}} instruction's to,
+or a bitcoin output's to. An amount may be in whole coins, as a string: ethereum amount in place of
+value, a transfer's amount in place of lamports, a bitcoin output's amount in place of amountSats.
 
 Each endpoint is checked to serve the chain first, as broadcast does. The completed transactions go to
-stdout, ready for sign propose --transactions -; what was filled, and from where, goes to stderr.
+stdout, ready for sign propose --transactions -; what was filled, and from where, and each transaction
+read out as sign inspect reads it (whom it pays marked, amounts in whole coins too), go to stderr.
 --json prints both as one object instead.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -400,6 +409,9 @@ stdout, ready for sign propose --transactions -; what was filled, and from where
 				fmt.Fprintf(g.app.Stderr, "transaction %d (%s, %s): filled %s%s\n", n.Index, n.Network, n.Chain, filled, from)
 				if n.Call != "" {
 					fmt.Fprintf(g.app.Stderr, "transaction %d: calls %s\n", n.Index, n.Call)
+				}
+				for _, l := range n.Lines {
+					fmt.Fprintf(g.app.Stderr, "  %s\n", l)
 				}
 			}
 			return nil
@@ -457,7 +469,7 @@ func signError(err error) error {
 		return exitUsagef("%v", err)
 	}
 	for _, target := range []error{
-		signreq.ErrInvalid, signreq.ErrCurveMismatch, chainfill.ErrBitcoin, session.ErrUnknownSession, session.ErrSignerSetFull, session.ErrAlreadyRefused, session.ErrAlreadyAccepted, session.ErrUnsupported, signreq.ErrUnknown, signreq.ErrAmbiguous, signreq.ErrNotSigned,
+		signreq.ErrInvalid, signreq.ErrCurveMismatch, session.ErrUnknownSession, session.ErrSignerSetFull, session.ErrAlreadyRefused, session.ErrAlreadyAccepted, session.ErrUnsupported, signreq.ErrUnknown, signreq.ErrAmbiguous, signreq.ErrNotSigned,
 		key.ErrUnknown, key.ErrAmbiguous, network.ErrUnknown, network.ErrInvalid, network.ErrNoChain,
 	} {
 		if errors.Is(err, target) {

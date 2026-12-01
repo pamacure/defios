@@ -25,7 +25,8 @@ var (
 )
 
 const filled = `{"transactions":[{"network":"sol","solana":{"feePayer":"F","recentBlockhash":"H"}}],` +
-	`"notes":[{"index":0,"network":"sol","chain":"solana devnet","endpoint":"https://rpc.example","filled":["feePayer","recentBlockhash"]}]}`
+	`"notes":[{"index":0,"network":"sol","chain":"solana devnet","endpoint":"https://rpc.example","filled":["feePayer","recentBlockhash"],` +
+	`"lines":["  transfer 5 lamports (0.000000005 SOL) from F to P (Key payroll)"]}]}`
 
 // signServe is a fake serve for the sign verbs. A refusal answers with
 // refuseKind as its error, if set, or as queued.
@@ -56,8 +57,8 @@ func newSignServe(t *testing.T, dir string, ss *signServe) *signServe {
 		ss.fills = append(ss.fills, string(b))
 		ss.mu.Unlock()
 		if strings.Contains(string(b), `"bitcoin"`) {
-			w.Header().Set("X-DeFiOS-Error", "bitcoin-unfillable")
-			http.Error(w, "transaction 0 (bitcoin mainnet): a bitcoin transaction cannot be filled", http.StatusUnprocessableEntity)
+			w.Header().Set("X-DeFiOS-Error", "bad-sign-request")
+			http.Error(w, "transaction 0 (bitcoin mainnet): the Key's confirmed coins total 0 sats, short of the 1000 sats", http.StatusBadRequest)
 			return
 		}
 		w.Write([]byte(filled))
@@ -188,7 +189,8 @@ func TestSignFill(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.stdout), &txs); err != nil || len(txs) != 1 || txs[0]["network"] != "sol" {
 		t.Fatalf("stdout %q is not the transactions: %v", r.stdout, err)
 	}
-	if !strings.Contains(r.stderr, "transaction 0 (sol, solana devnet): filled feePayer, recentBlockhash from https://rpc.example") {
+	if !strings.Contains(r.stderr, "transaction 0 (sol, solana devnet): filled feePayer, recentBlockhash from https://rpc.example") ||
+		!strings.Contains(r.stderr, "(0.000000005 SOL) from F to P (Key payroll)") {
 		t.Errorf("stderr %q", r.stderr)
 	}
 	if len(ss.fills) != 1 || !strings.Contains(ss.fills[0], `"key":"eddsa:ab"`) || !strings.Contains(ss.fills[0], `"network":"sol"`) {
@@ -199,7 +201,7 @@ func TestSignFill(t *testing.T) {
 		t.Errorf("--json: exit %d, stdout %q", r.code, r.stdout)
 	}
 	r = run(t, nil, `[{"network":"btc","bitcoin":{}}]`, "--dir", dir, "sign", "fill", "--key", "ecdsa:ab", "--transactions", "-")
-	if r.code != 1 || !strings.Contains(r.stderr, "cannot be filled") {
+	if r.code == 0 || !strings.Contains(r.stderr, "short of") {
 		t.Errorf("bitcoin: exit %d, stderr %q", r.code, r.stderr)
 	}
 }

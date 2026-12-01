@@ -2,6 +2,7 @@ package shell_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"defios.com/desktop/internal/shell"
@@ -60,11 +61,14 @@ func TestFillCompletesTheTransactionsForReviewThenProposeMakesACardOnTheRight(t 
 func TestAnIntentWrittenOutIsSentAsWrittenAndBadFieldsAreRefused(t *testing.T) {
 	r := newRig(t, "alpha")
 	s, k := keyServed(t, r)
+	// A Bitcoin intent is filled like any other, and its lines reach the
+	// review (ADR 0053, 0054).
 	v := s.FillSign(shell.SignDraft{Conversation: k.ConversationID, Reason: "pay", Transactions: []shell.DraftTx{
-		{Network: "btc", Type: "bitcoin", Intent: `{"outputs":[]}`},
+		{Network: "btc", Type: "bitcoin", Intent: `{"outputs":[{"to":{"key":"cold"},"amount":"0.01"}]}`},
 	}})
-	if v.Problem == nil || v.Problem.Code != "bitcoin-fill" {
-		t.Fatalf("bitcoin: %+v", v.Problem)
+	if v.Problem != nil || len(v.Review) != 1 || len(v.Review[0].Lines) != 1 || !strings.Contains(v.Review[0].Lines[0], "(Key cold)") ||
+		string(v.Transactions[0].Bitcoin) != `{"outputs":[{"to":{"key":"cold"},"amount":"0.01"}]}` {
+		t.Fatalf("bitcoin: %+v", v)
 	}
 	for _, tx := range []shell.DraftTx{
 		{Network: "eth", Type: "ethereum", To: "nothex", Amount: "1"},

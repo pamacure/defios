@@ -136,33 +136,99 @@ func send(ctx context.Context, endpoint string, raw []byte, txid [32]byte) (bool
 // in: nothing that could close the addr() descriptor it goes in.
 var addressChars = regexp.MustCompile(`^[a-zA-Z0-9]{14,90}$`)
 
+// Unspent is one confirmed unspent output: its outpoint, its amount in
+// satoshis and the script it pays.
+type Unspent struct {
+	Txid         string
+	Vout         uint32
+	AmountSats   uint64
+	ScriptPubKey []byte
+}
+
 // Balance is the satoshis address holds in confirmed unspent outputs, as
-// of the block at height. It scans the node's UTXO set with scantxoutset,
-// which needs no index or wallet but takes minutes on mainnet, so
-// unconfirmed transactions are not counted, and a node running another
-// scan, or a hosted endpoint that disables the method, refuses it.
+// of the block at height (Unspents).
 func (e Endpoint) Balance(ctx context.Context, address string) (sats, height uint64, err error) {
+	outs, height, err := e.Unspents(ctx, address)
+	for _, o := range outs {
+		sats += o.AmountSats
+	}
+	return sats, height, err
+}
+
+// Unspents are the confirmed unspent outputs paying address, as of the
+// block at height. It scans the node's UTXO set with scantxoutset, which
+// needs no index or wallet but takes minutes on mainnet, so unconfirmed
+// transactions are not seen, and a node running another scan, or a hosted
+// endpoint that disables the method, refuses it.
+func (e Endpoint) Unspents(ctx context.Context, address string) ([]Unspent, uint64, error) {
 	if !addressChars.MatchString(address) {
-		return 0, 0, fmt.Errorf("%q is not a bitcoin address", address)
+		return nil, 0, fmt.Errorf("%q is not a bitcoin address", address)
 	}
 	var got struct {
-		Success     bool        `json:"success"`
-		Height      uint64      `json:"height"`
-		TotalAmount json.Number `json:"total_amount"`
+		Success  bool   `json:"success"`
+		Height   uint64 `json:"height"`
+		Unspents []struct {
+			Txid         string      `json:"txid"`
+			Vout         uint32      `json:"vout"`
+			ScriptPubKey string      `json:"scriptPubKey"`
+			Amount       json.Number `json:"amount"`
+		} `json:"unspents"`
 	}
 	if err := jsonrpc.CallSlow(ctx, e.URL, "scantxoutset", []any{"start", []any{"addr(" + address + ")"}}, &got); err != nil {
-		return 0, 0, err
+		return nil, 0, err
 	}
 	if !got.Success {
-		return 0, 0, errors.New("scantxoutset: the scan did not complete")
+		return nil, 0, errors.New("scantxoutset: the scan did not complete")
 	}
-	btc, ok := new(big.Rat).SetString(got.TotalAmount.String())
+	out := make([]Unspent, 0, len(got.Unspents))
+	for _, u := range got.Unspents {
+		sats, err := satoshis(u.Amount)
+		if err != nil {
+			return nil, 0, fmt.Errorf("scantxoutset: %s:%d: %w", u.Txid, u.Vout, err)
+		}
+		script, err := hex.DecodeString(u.ScriptPubKey)
+		if err != nil || !txidChars.MatchString(u.Txid) {
+			return nil, 0, fmt.Errorf("scantxoutset: unspent %s:%d is malformed", u.Txid, u.Vout)
+		}
+		out = append(out, Unspent{Txid: strings.ToLower(u.Txid), Vout: u.Vout, AmountSats: sats, ScriptPubKey: script})
+	}
+	return out, got.Height, nil
+}
+
+var txidChars = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
+// satoshis is amount, in BTC as Bitcoin Core writes it, in satoshis,
+// exactly.
+func satoshis(amount json.Number) (uint64, error) {
+	btc, ok := new(big.Rat).SetString(amount.String())
 	if !ok {
-		return 0, 0, fmt.Errorf("scantxoutset: total_amount %q is not an amount", got.TotalAmount)
+		return 0, fmt.Errorf("amount %q is not an amount", amount)
 	}
 	s := btc.Mul(btc, new(big.Rat).SetInt64(1e8))
 	if !s.IsInt() || s.Sign() < 0 || !s.Num().IsUint64() {
-		return 0, 0, fmt.Errorf("scantxoutset: total_amount %q is not a whole number of satoshis", got.TotalAmount)
+		return 0, fmt.Errorf("amount %q is not a whole number of satoshis", amount)
 	}
-	return s.Num().Uint64(), got.Height, nil
+	return s.Num().Uint64(), nil
+}
+
+// FeeRate is the fee rate, in sat/vB, that Bitcoin Core estimates gets a
+// transaction mined within target blocks (estimatesmartfee). A node without
+// enough data to estimate, as a fresh regtest one, refuses.
+func (e Endpoint) FeeRate(ctx context.Context, target int) (*big.Rat, error) {
+	var got struct {
+		FeeRate json.Number `json:"feerate"`
+		Errors  []string    `json:"errors"`
+	}
+	if err := jsonrpc.Call(ctx, e.URL, "estimatesmartfee", []any{target}, &got); err != nil {
+		return nil, err
+	}
+	if got.FeeRate == "" {
+		return nil, fmt.Errorf("estimatesmartfee gave no fee rate: %s", strings.Join(got.Errors, "; "))
+	}
+	perKvB, ok := new(big.Rat).SetString(got.FeeRate.String())
+	if !ok || perKvB.Sign() <= 0 {
+		return nil, fmt.Errorf("estimatesmartfee: feerate %q is not a fee rate", got.FeeRate)
+	}
+	// BTC per 1000 vB is 1e8 / 1e3 sat per vB.
+	return perKvB.Mul(perKvB, new(big.Rat).SetInt64(100_000)), nil
 }

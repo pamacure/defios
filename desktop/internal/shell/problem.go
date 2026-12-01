@@ -8,7 +8,6 @@ import (
 
 	"defios.com/internal/attach"
 	"defios.com/internal/backup"
-	"defios.com/internal/chainfill"
 	"defios.com/internal/cosl"
 	"defios.com/internal/group"
 	"defios.com/internal/key"
@@ -175,8 +174,6 @@ func signProblem(err error) *Problem {
 	case errors.Is(err, signreq.ErrInvalid):
 		// The detail is shown as the library words it, not read.
 		return withDetail("invalid-request", "That Sign Request is not valid.", err)
-	case errors.Is(err, chainfill.ErrBitcoin):
-		return &Problem{Code: "bitcoin-fill", Message: "A Bitcoin transaction can't be filled: give its inputs and fee yourself, then propose without filling."}
 	case errors.Is(err, network.ErrNoChain):
 		return &Problem{Code: "no-network", Message: "This device has no Network for that chain. Add one on the Networks page."}
 	case errors.Is(err, network.ErrUnknown):

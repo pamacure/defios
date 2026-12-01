@@ -31,6 +31,8 @@ in words whom it pays and how much.** This amends
   It is converted exactly, never through a float. It is refused if it has
   more places than the coin has (18 or 9), or a sign or exponent, or if it
   is a JSON number, since that may already be rounded.
+- **A Bitcoin output** may also name its recipient by Key and give its
+  amount in BTC (ADR 0054).
 - **A Solana `transfer` instruction.** `{"transfer": {"to": …, "amount":
   …}}` stands for the System Program transfer from the proposing Key. Until
   now an agent had to encode that instruction's data with an MCP tool and

@@ -29,8 +29,9 @@ type SignDraft struct {
 // Type ethereum, solana or bitcoin: a transfer (node.Transfer) To an
 // address, of Amount in the chain's least unit, with Ethereum call Data,
 // or an Ethereum contract Call, its signature, with its Args written out;
-// or Intent, its intent written out as JSON, for anything else (a Bitcoin
-// transaction, a Solana program call), which is sent as written.
+// or Intent, its intent written out as JSON, for anything else (a Solana
+// program call, a Bitcoin transaction spending chosen coins), which is
+// sent as written.
 type DraftTx struct {
 	Network, Type    string
 	To, Amount, Data string
@@ -61,6 +62,10 @@ type ReviewTx struct {
 	Network, Chain string
 	Fields         []ReviewField
 	Filled         []string
+	// Lines read the filled transaction out as sign inspect does: each
+	// address it pays marked as one of the Group's Keys or not, each
+	// amount in whole coins too (ADR 0053).
+	Lines []string
 }
 
 // ReviewField is one field of an intent, as a person reads it.
@@ -135,10 +140,10 @@ func (t *talk) fillSign(d SignDraft) SignFormView {
 	}
 	out := SignFormView{Transactions: f.Transactions, Review: []ReviewTx{}}
 	for i, tx := range f.Transactions {
-		rv := ReviewTx{Network: tx.Network, Fields: append(callFields(d.Transactions[i]), reviewFields(tx)...), Filled: []string{}}
+		rv := ReviewTx{Network: tx.Network, Fields: append(callFields(d.Transactions[i]), reviewFields(tx)...), Filled: []string{}, Lines: []string{}}
 		for _, n := range f.Notes {
 			if n.Index == i {
-				rv.Chain, rv.Filled = n.Chain, append(rv.Filled, n.Filled...)
+				rv.Chain, rv.Filled, rv.Lines = n.Chain, append(rv.Filled, n.Filled...), append(rv.Lines, n.Lines...)
 			}
 		}
 		out.Review = append(out.Review, rv)

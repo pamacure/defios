@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -14,7 +13,6 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"defios.com/internal/chainfill"
 	"defios.com/internal/config"
 	"defios.com/internal/group"
 	"defios.com/internal/key"
@@ -96,10 +94,6 @@ func TestSignFillCompletesForSignPropose(t *testing.T) {
 		if !strings.Contains(lines, want) {
 			t.Errorf("proposed %s, lacking %q", lines, want)
 		}
-	}
-	_, err = a.client().SignFill(ctx, ref, []signreq.TxSpec{{Network: "btc", Bitcoin: json.RawMessage(`{}`)}})
-	if !errors.Is(err, chainfill.ErrBitcoin) {
-		t.Errorf("bitcoin: err = %v", err)
 	}
 }
 
@@ -392,6 +386,118 @@ func TestAnAgentPaysAnotherKeyByItsAlias(t *testing.T) {
 		}
 	}
 	proposed := lastTurn(calls[3])
+	if strings.Contains(proposed, `"is_error":true`) {
+		t.Fatalf("sign_propose answered %s", proposed)
+	}
+	d := waitSign(t, a, toolResult(t, proposed)["msg_id"].(string), func(signreq.Detail) bool { return true })
+	for _, w := range want {
+		if !strings.Contains(strings.Join(d.Details[0].Lines, "\n"), w) {
+			t.Errorf("sign inspect's lines lack %q:\n%s", w, strings.Join(d.Details[0].Lines, "\n"))
+		}
+	}
+}
+
+// fakeBitcoind is a Bitcoin Core endpoint on mainnet whose UTXO set holds
+// two coins paying pk's P2WPKH script, 0.003 and 0.0005 BTC, and whose fee
+// estimate is 5 sat/vB. scanned gets each address scanned.
+func fakeBitcoind(t *testing.T, pk []byte, scanned chan<- string) string {
+	t.Helper()
+	script := hex.EncodeToString(signreq.P2WPKHScript(pk))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params []any           `json:"params"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		var result any
+		switch req.Method {
+		case "getblockchaininfo":
+			result = map[string]any{"chain": "main"}
+		case "scantxoutset":
+			descs, _ := req.Params[1].([]any)
+			scanned <- descs[0].(string)
+			result = json.RawMessage(`{"success":true,"height":870000,"unspents":[` +
+				`{"txid":"` + strings.Repeat("aa", 32) + `","vout":0,"scriptPubKey":"` + script + `","amount":0.003},` +
+				`{"txid":"` + strings.Repeat("bb", 32) + `","vout":1,"scriptPubKey":"` + script + `","amount":0.0005}]}`)
+		case "estimatesmartfee":
+			result = json.RawMessage(`{"feerate":0.00005,"blocks":6}`)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// An agent in one Bitcoin Key's Conversation pays another of the Group's
+// Keys with nothing copied: it names the Key by alias and the amount in
+// BTC, and network_fill finds the paying Key's coins, the fee and change.
+// Its lines, and sign inspect's, name both Keys and give the fee rate
+// (ADR 0053, 0054).
+func TestAnAgentPaysAnotherBitcoinKeyByItsAlias(t *testing.T) {
+	a, b, gid, provider := agentPair(t, "auditor")
+	grantTools(t, a, "auditor", `["talk_write", "key_list", "network_fill", "sign_propose"]`)
+	scanned := make(chan string, 4)
+	path := a.paths.GroupConfigFile(group.ImplicitAlias)
+	writeConfig(t, path, readFile(t, path)+"\n[networks.btc]\ntype = \"bitcoin\"\nnetwork = \"mainnet\"\nrpc_urls = [\""+fakeBitcoind(t, generator, scanned)+"\"]\n")
+	for pk, alias := range map[string]string{hex.EncodeToString(generator): "hot", hex.EncodeToString(twoG): "cold"} {
+		raw, _ := hex.DecodeString(pk)
+		name := mintPublicKey(t, a, b, gid, raw)
+		waitWorkspace(t, a, name)
+		if alias == "hot" {
+			includeIn(t, a, name, "auditor")
+		}
+		file := a.paths.ConversationConfigFile(group.ImplicitAlias, name)
+		if err := config.WriteKeyAlias(file, alias); err != nil {
+			t.Fatal(err)
+		}
+		if err := config.WriteKeyNetworkType(file, "bitcoin"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hot, _ := signreq.BitcoinAddress("mainnet", generator)
+	cold, _ := signreq.BitcoinAddress("mainnet", twoG)
+
+	provider.set(func(n int, w http.ResponseWriter, _ *http.Request) {
+		streamParts(w)
+		switch n {
+		case 1:
+			endCall(w, "network_fill", `{"transactions":[{"network":"btc","bitcoin":{"outputs":[{"to":{"key":"cold"},"amount":"0.002"}]}}]}`)
+		case 2:
+			draft, _ := toolResult(t, lastTurn(provider.seen()[1]))["draft"].(string)
+			endCall(w, "sign_propose", `{"reason":"move 0.002 BTC to cold","draft":"`+draft+`"}`)
+		default:
+			endTalkWrite(w, "proposed")
+		}
+	})
+	conv := key.ConversationID("ecdsa", generator)
+	if _, got := summonIn(t, a, conv[:], "@auditor send 0.002 BTC to cold"); !strings.HasSuffix(got, "commit:proposed end") {
+		t.Fatalf("events = %s", got)
+	}
+	if got := <-scanned; got != "addr("+hot+")" {
+		t.Errorf("scanned %s, want the paying Key's address %s", got, hot)
+	}
+	calls := provider.seen()
+	filled := toolResult(t, lastTurn(calls[1]))
+	note := filled["notes"].([]any)[0].(map[string]any)
+	var lines []string
+	for _, l := range note["lines"].([]any) {
+		lines = append(lines, l.(string))
+	}
+	// The 0.003 BTC coin alone pays 0.002 and 141 vB × 5 sat/vB; the rest
+	// is change to hot.
+	want := []string{
+		"input 0 " + strings.Repeat("aa", 32) + ":0 300000 sats",
+		"output 0 " + cold + " (Key cold) 200000 sats (0.002 BTC)",
+		"output 1 " + hot + " (Key hot) 99295 sats (0.00099295 BTC)",
+		"fee 705 sats (0.00000705 BTC), about 5.0 sat/vB at an estimated 141 vB",
+	}
+	for _, w := range want {
+		if !strings.Contains(strings.Join(lines, "\n"), w) {
+			t.Errorf("network_fill's lines lack %q:\n%s", w, strings.Join(lines, "\n"))
+		}
+	}
+	proposed := lastTurn(calls[2])
 	if strings.Contains(proposed, `"is_error":true`) {
 		t.Fatalf("sign_propose answered %s", proposed)
 	}

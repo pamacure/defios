@@ -30,9 +30,6 @@ import (
 	coslv1 "defios.com/proto/cosl/v1"
 )
 
-// ErrBitcoin is a Bitcoin transaction, which network_fill cannot complete.
-var ErrBitcoin = errors.New("a bitcoin transaction cannot be filled: choosing inputs (UTXOs) and a fee needs an indexer, which a bitcoind endpoint does not keep; that is a Plugin's job")
-
 // Endpoints are the RPC URLs of a Network, in failover order, each "$NAME"
 // resolved.
 type Endpoints func(network.Network) ([]string, error)
@@ -70,7 +67,11 @@ type tx struct {
 	fields map[string]json.RawMessage // the intent's JSON object
 	eth    *coslv1.EthereumIntent
 	sol    *coslv1.SolanaIntent
-	note   Note
+	btc    *coslv1.BitcoinIntent
+	// feeRate is a Bitcoin intent's feeRate, in sat/vB: input only, read
+	// and dropped before the intent is parsed. nil for none given.
+	feeRate *big.Rat
+	note    Note
 }
 
 func (t *tx) errorf(format string, args ...any) error {
@@ -125,7 +126,7 @@ func Fill(ctx context.Context, k key.Key, nets []network.Network, txs []signreq.
 	if len(txs) == 0 {
 		return Result{}, fmt.Errorf("%w: at least one transaction is required", signreq.ErrInvalid)
 	}
-	txs, calls, err := signreq.Normalize(txs, book)
+	txs, calls, err := signreq.Normalize(txs, nets, book)
 	if err != nil {
 		return Result{}, err
 	}
@@ -160,6 +161,8 @@ func Fill(ctx context.Context, k key.Key, nets []network.Network, txs []signreq.
 			err = fillEthereum(ctx, k, g, endpoints)
 		case network.Solana:
 			err = fillSolana(ctx, k, g, endpoints)
+		case network.Bitcoin:
+			err = fillBitcoin(ctx, k, g, endpoints)
 		}
 		if err != nil {
 			return Result{}, err
@@ -184,6 +187,11 @@ func Fill(ctx context.Context, k key.Key, nets []network.Network, txs []signreq.
 			in := &coslv1.SolanaIntent{}
 			err = protojson.Unmarshal(raw, in)
 			signed.Intent = &coslv1.SignTransaction_Solana{Solana: in}
+		case network.Bitcoin:
+			spec.Bitcoin = raw
+			in := &coslv1.BitcoinIntent{}
+			err = protojson.Unmarshal(raw, in)
+			signed.Intent = &coslv1.SignTransaction_Bitcoin{Bitcoin: in}
 		}
 		if err != nil {
 			return Result{}, t.wrap(fmt.Errorf("%w: %v", signreq.ErrInvalid, err))
@@ -205,9 +213,6 @@ func parse(i int, spec signreq.TxSpec, nets []network.Network, k key.Key) (*tx, 
 		return nil, fmt.Errorf("transaction %d: %w", i, err)
 	}
 	t := &tx{index: i, net: n, note: Note{Index: i, Network: n.Alias, Chain: n.Chain().String()}}
-	if n.Type == network.Bitcoin {
-		return nil, t.wrap(ErrBitcoin)
-	}
 	var raw json.RawMessage
 	set := 0
 	for _, in := range []struct {
@@ -242,6 +247,12 @@ func parse(i int, spec signreq.TxSpec, nets []network.Network, k key.Key) (*tx, 
 	case network.Solana:
 		t.sol = &coslv1.SolanaIntent{}
 		err = protojson.Unmarshal(raw, t.sol)
+	case network.Bitcoin:
+		if t.feeRate, err = takeFeeRate(t.fields); err == nil {
+			raw, _ = json.Marshal(t.fields)
+			t.btc = &coslv1.BitcoinIntent{}
+			err = protojson.Unmarshal(raw, t.btc)
+		}
 	}
 	if err != nil {
 		return nil, t.wrap(fmt.Errorf("%w: %v", signreq.ErrInvalid, err))
