@@ -53,9 +53,11 @@ func takeFeeRate(fields map[string]json.RawMessage) (*big.Rat, error) {
 // confirmed coins to spend, largest first, and change back to the Key's
 // address when it is not dust, at the feeRate given or else the one the
 // endpoint estimates. Coins one transaction spends are not offered to the
-// next. A transaction that gives its inputs is left as given: its coins
-// and fee are the caller's.
-func fillBitcoin(ctx context.Context, k key.Key, g []*tx, endpoints Endpoints) error {
+// next. The coins are those coins remembers, still unspent, and a fresh
+// scan's when none are remembered or they cannot pay (ADR 0056). A
+// transaction that gives its inputs is left as given: its coins and fee
+// are the caller's.
+func fillBitcoin(ctx context.Context, k key.Key, g []*tx, endpoints Endpoints, coins *btcrpc.Coins) error {
 	n := g[0].net
 	addr, err := signreq.BitcoinAddress(n.BitcoinNetwork, k.PublicKey)
 	if err != nil {
@@ -87,13 +89,14 @@ func fillBitcoin(ctx context.Context, k key.Key, g []*tx, endpoints Endpoints) e
 		return reads[0].wrap(err)
 	}
 	at := reads[0]
-	var coins []btcrpc.Unspent
+	var have []btcrpc.Unspent
+	var remembered bool
 	rates := map[*tx]*big.Rat{}
 	var endpoint string
 	err = btcrpc.Use(ctx, urls, n.BitcoinNetwork, func(e btcrpc.Endpoint) error {
 		at = reads[0]
 		var err error
-		if coins, _, err = e.Unspents(ctx, addr); err != nil {
+		if have, _, remembered, err = coins.Unspents(ctx, e, n.BitcoinNetwork, addr); err != nil {
 			return err
 		}
 		var estimate *big.Rat
@@ -122,34 +125,71 @@ func fillBitcoin(ctx context.Context, k key.Key, g []*tx, endpoints Endpoints) e
 	if err != nil {
 		return at.wrap(err)
 	}
-	// Only the Key's own P2WPKH outputs, which it signs for; largest first,
-	// so few inputs pay, and in a fixed order.
-	coins = slices.DeleteFunc(coins, func(u btcrpc.Unspent) bool { return !bytes.Equal(u.ScriptPubKey, own) })
-	slices.SortFunc(coins, func(a, b btcrpc.Unspent) int {
-		return cmp.Or(cmp.Compare(b.AmountSats, a.AmountSats), cmp.Compare(a.Txid, b.Txid), cmp.Compare(a.Vout, b.Vout))
-	})
-	for _, t := range reads {
-		t.note.Endpoint = endpoint
-		if coins, err = spend(t, coins, rates[t], addr, own); err != nil {
+	payments, err := plan(reads, have, rates, addr, own)
+	if errors.As(err, new(shortError)) && remembered {
+		// Coins received since the remembered scan may pay: scan again.
+		err = btcrpc.Use(ctx, urls, n.BitcoinNetwork, func(e btcrpc.Endpoint) error {
+			var err error
+			have, _, err = coins.Scan(ctx, e, n.BitcoinNetwork, addr)
+			endpoint = e.String()
 			return err
+		})
+		if err != nil {
+			return reads[0].wrap(err)
 		}
+		payments, err = plan(reads, have, rates, addr, own)
+	}
+	if err != nil {
+		return err
+	}
+	for i, t := range reads {
+		t.note.Endpoint = endpoint
+		payments[i].apply(t, addr)
 	}
 	return nil
 }
 
-// spend fills t's inputs from coins, largest first, until they pay its
-// outputs and the fee at rate, adding change to addr (script own) when it
-// is not dust; the coins it leaves are returned for the next transaction.
-func spend(t *tx, coins []btcrpc.Unspent, rate *big.Rat, addr string, own []byte) ([]btcrpc.Unspent, error) {
+// shortError is why a transaction's Key's coins cannot pay it.
+type shortError struct{ error }
+
+// payment is the coins one transaction spends and the change it gets back.
+type payment struct {
+	inputs []btcrpc.Unspent
+	change uint64
+}
+
+// plan is the payment of each of reads, in order, from coins, only the
+// Key's own P2WPKH outputs (script own), which it signs for; largest
+// first, so few inputs pay, and in a fixed order. Coins one transaction
+// spends are not offered to the next.
+func plan(reads []*tx, coins []btcrpc.Unspent, rates map[*tx]*big.Rat, addr string, own []byte) ([]payment, error) {
+	coins = slices.DeleteFunc(slices.Clone(coins), func(u btcrpc.Unspent) bool { return !bytes.Equal(u.ScriptPubKey, own) })
+	slices.SortFunc(coins, func(a, b btcrpc.Unspent) int {
+		return cmp.Or(cmp.Compare(b.AmountSats, a.AmountSats), cmp.Compare(a.Txid, b.Txid), cmp.Compare(a.Vout, b.Vout))
+	})
+	out := make([]payment, len(reads))
+	for i, t := range reads {
+		var err error
+		if out[i], coins, err = choose(t, coins, rates[t], addr, own); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// choose is t's payment from coins, largest first, until they pay its
+// outputs and the fee at rate, with change to addr (script own) when it is
+// not dust; the coins it leaves are returned for the next transaction.
+func choose(t *tx, coins []btcrpc.Unspent, rate *big.Rat, addr string, own []byte) (payment, []btcrpc.Unspent, error) {
 	var out uint64
 	scripts := make([][]byte, len(t.btc.Outputs))
 	for i, o := range t.btc.Outputs {
 		s, err := signreq.OutputScript(t.btc.Network, o.Address)
 		if err != nil {
-			return nil, t.errorf("output %d: %v", i, err)
+			return payment{}, nil, t.errorf("output %d: %v", i, err)
 		}
 		if o.AmountSats == 0 {
-			return nil, t.errorf("output %d: give its amount", i)
+			return payment{}, nil, t.errorf("output %d: give its amount", i)
 		}
 		scripts[i], out = s, out+o.AmountSats
 	}
@@ -176,20 +216,24 @@ func spend(t *tx, coins []btcrpc.Unspent, rate *big.Rat, addr string, own []byte
 		default:
 			continue
 		}
-		ins := make([]map[string]any, inputs)
-		for j, c := range coins[:inputs] {
-			ins[j] = map[string]any{"txid": c.Txid, "vout": c.Vout, "amountSats": fmt.Sprint(c.AmountSats), "scriptPubkey": base64.StdEncoding.EncodeToString(c.ScriptPubKey)}
-		}
-		t.set("inputs", ins)
-		if change > 0 {
-			var outs []json.RawMessage
-			json.Unmarshal(t.fields["outputs"], &outs)
-			raw, _ := json.Marshal(map[string]any{"address": addr, "amountSats": fmt.Sprint(change)})
-			t.fields["outputs"], _ = json.Marshal(append(outs, raw))
-			t.note.Filled = append(t.note.Filled, "change")
-		}
-		return coins[inputs:], nil
+		return payment{inputs: coins[:inputs], change: change}, coins[inputs:], nil
 	}
-	return nil, t.errorf("the Key's confirmed coins at %s total %d sats, short of the %d sats the outputs pay plus the fee (at %s sat/vB); "+
-		"coins in a transaction not yet mined are not counted", addr, sum, out, rate.FloatString(1))
+	return payment{}, nil, shortError{t.errorf("the Key's confirmed coins at %s total %d sats, short of the %d sats the outputs pay plus the fee (at %s sat/vB); "+
+		"coins in a transaction not yet mined are not counted", addr, sum, out, rate.FloatString(1))}
+}
+
+// apply fills t's inputs from p, and adds its change to addr.
+func (p payment) apply(t *tx, addr string) {
+	ins := make([]map[string]any, len(p.inputs))
+	for j, c := range p.inputs {
+		ins[j] = map[string]any{"txid": c.Txid, "vout": c.Vout, "amountSats": fmt.Sprint(c.AmountSats), "scriptPubkey": base64.StdEncoding.EncodeToString(c.ScriptPubKey)}
+	}
+	t.set("inputs", ins)
+	if p.change > 0 {
+		var outs []json.RawMessage
+		json.Unmarshal(t.fields["outputs"], &outs)
+		raw, _ := json.Marshal(map[string]any{"address": addr, "amountSats": fmt.Sprint(p.change)})
+		t.fields["outputs"], _ = json.Marshal(append(outs, raw))
+		t.note.Filled = append(t.note.Filled, "change")
+	}
 }

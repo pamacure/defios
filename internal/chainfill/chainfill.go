@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"defios.com/internal/base58"
+	"defios.com/internal/btcrpc"
 	"defios.com/internal/ethrpc"
 	"defios.com/internal/evmabi"
 	"defios.com/internal/jsonrpc"
@@ -115,14 +116,15 @@ func snakeCase(s string) string {
 }
 
 // Fill completes txs for Key k from Networks nets, reaching each Network
-// through endpoints; book resolves what they name by Key and marks the
+// through endpoints; coins remembers what Bitcoin scans found (ADR 0056),
+// and may be nil; book resolves what they name by Key and marks the
 // addresses they pay (signreq.Normalize, signreq.Describe). Each transaction's network alias picks the Network and
 // its type the rules; the sender is k's address on that chain. Several
 // Ethereum transactions for one chain get nonces rising in input order, the
 // order they execute in (sequence).
 // An error names the transaction and its chain, and nothing is returned
 // with it.
-func Fill(ctx context.Context, k key.Key, nets []network.Network, txs []signreq.TxSpec, endpoints Endpoints, book *signreq.Book) (Result, error) {
+func Fill(ctx context.Context, k key.Key, nets []network.Network, txs []signreq.TxSpec, endpoints Endpoints, book *signreq.Book, coins *btcrpc.Coins) (Result, error) {
 	if len(txs) == 0 {
 		return Result{}, fmt.Errorf("%w: at least one transaction is required", signreq.ErrInvalid)
 	}
@@ -162,7 +164,7 @@ func Fill(ctx context.Context, k key.Key, nets []network.Network, txs []signreq.
 		case network.Solana:
 			err = fillSolana(ctx, k, g, endpoints)
 		case network.Bitcoin:
-			err = fillBitcoin(ctx, k, g, endpoints)
+			err = fillBitcoin(ctx, k, g, endpoints, coins)
 		}
 		if err != nil {
 			return Result{}, err

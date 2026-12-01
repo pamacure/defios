@@ -30,8 +30,11 @@ and propose the Draft it filled.
 2. **Fill them** with `network_fill`. It spends the Key's confirmed coins,
    largest first, adds change back to the Key's address unless it would be
    dust, and returns the completed transactions, a note on each, and a
-   `draft` id. It scans the chain for the Key's coins, which takes minutes
-   on mainnet. Coins in a transaction not yet mined are not found: if a
+   `draft` id. The first read of the Key's coins scans the chain, which
+   takes minutes on mainnet; after `network_balance` or an earlier fill it
+   uses the coins that scan found and is quick, so do not fill again just
+   because the first took long. Coins in a transaction not yet mined are
+   not found: if a
    payment from this Key is waiting to confirm, its change cannot pay yet.
 3. **Check each note's `lines`,** as a reviewer will: each recipient's
    output is marked `(Key <name>)` for one of the Group's Keys or

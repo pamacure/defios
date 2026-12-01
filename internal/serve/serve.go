@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"defios.com/internal/btcrpc"
 	"defios.com/internal/config"
 	"defios.com/internal/cosl"
 	"defios.com/internal/group"
@@ -289,8 +290,9 @@ type server struct {
 	ctx       context.Context   // Run's, set before any handler runs; bounds the join
 	started   time.Time         // when Run began, for `node usage` uptime
 
-	holds  aliasHolds // Key aliases waiting on a mint, from session accept --alias
-	drafts drafts     // what network_fill completed, for sign_propose (ADR 0043)
+	holds  aliasHolds   // Key aliases waiting on a mint, from session accept --alias
+	drafts drafts       // what network_fill completed, for sign_propose (ADR 0043)
+	coins  btcrpc.Coins // the Bitcoin coins scans found, for network_fill (ADR 0056)
 
 	replicaMu sync.Mutex
 	replica   *raftx.Replica // nil until the Group is valid

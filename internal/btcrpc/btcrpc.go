@@ -145,16 +145,6 @@ type Unspent struct {
 	ScriptPubKey []byte
 }
 
-// Balance is the satoshis address holds in confirmed unspent outputs, as
-// of the block at height (Unspents).
-func (e Endpoint) Balance(ctx context.Context, address string) (sats, height uint64, err error) {
-	outs, height, err := e.Unspents(ctx, address)
-	for _, o := range outs {
-		sats += o.AmountSats
-	}
-	return sats, height, err
-}
-
 // Unspents are the confirmed unspent outputs paying address, as of the
 // block at height. It scans the node's UTXO set with scantxoutset, which
 // needs no index or wallet but takes minutes on mainnet, so unconfirmed

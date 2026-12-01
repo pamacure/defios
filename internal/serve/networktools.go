@@ -29,7 +29,7 @@ const (
 		"ETH on Ethereum mainnet and most L2s but another coin on some chains. Give network, one of your Node's Networks by alias, or leave it out to read every Network of the Key's Network type. " +
 		"Per Network: the Key's address, balance in the smallest unit (satoshi, lamport or wei) as a decimal string, amount in whole coins of 8, 9 or 18 decimals, " +
 		"coin (BTC, SOL, or an EVM chain's gas token: ETH unless it is a well-known chain whose own is another, such as POL, BNB, AVAX or xDAI), and the endpoint read. " +
-		"Bitcoin counts only confirmed unspent outputs, as of the block height given, and scans the node's whole UTXO set, which can take minutes; an endpoint that does not offer scantxoutset cannot read it. " +
+		"Bitcoin counts only confirmed unspent outputs, as of the block height given, and scans the node's whole UTXO set, which can take minutes; the coins it finds are remembered, so a network_fill after it need not scan again; an endpoint that does not offer scantxoutset cannot read it. " +
 		"Solana is as of the latest confirmed block, Ethereum the latest block. Tokens (ERC-20, SPL) are not read. " +
 		"Reading every Network, one that fails gives its error in place of a balance. Read-only."
 )
@@ -192,7 +192,7 @@ func (s *server) keyBalances(ctx context.Context, keyQuery, alias string) (KeyBa
 	r := &secret.Resolver{Group: s.opts.Alias, Getenv: s.opts.Getenv, Vault: s.opts.Secrets}
 	v := KeyBalances{Key: k.Ref(), NetworkType: typ}
 	for _, n := range read {
-		b, err := keyBalance(ctx, r, n, k.PublicKey)
+		b, err := keyBalance(ctx, r, n, k.PublicKey, &s.coins)
 		if err != nil && alias != "" {
 			return KeyBalances{}, err
 		}
@@ -222,8 +222,9 @@ func noBalanceNetwork(alias, typ string, aliases []string, nets []network.Networ
 
 // keyBalance is the balance of the Key of publicKey on n, read from n's
 // endpoints through r. Its Network, chain and address are set even when
-// the read fails.
-func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publicKey []byte) (NetworkBalance, error) {
+// the read fails. A Bitcoin read scans afresh and remembers the coins it
+// found in coins, for a fill to use (ADR 0056).
+func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publicKey []byte, coins *btcrpc.Coins) (NetworkBalance, error) {
 	v := NetworkBalance{Network: n.Alias, Chain: n.Chain().String()}
 	addrs, err := signreq.KeyAddresses(publicKey, n.Type, []network.Network{n})
 	if err != nil {
@@ -254,8 +255,12 @@ func keyBalance(ctx context.Context, r *secret.Resolver, n network.Network, publ
 	case network.Bitcoin:
 		v.Unit, v.Coin, decimals = "satoshi", "BTC", 8
 		err = btcrpc.Use(ctx, urls, n.BitcoinNetwork, func(e btcrpc.Endpoint) error {
-			b, height, err := e.Balance(ctx, v.Address)
-			base, v.Height, v.Endpoint = new(big.Int).SetUint64(b), height, e.String()
+			outs, height, err := coins.Scan(ctx, e, n.BitcoinNetwork, v.Address)
+			var sats uint64
+			for _, o := range outs {
+				sats += o.AmountSats
+			}
+			base, v.Height, v.Endpoint = new(big.Int).SetUint64(sats), height, e.String()
 			return err
 		})
 	default:

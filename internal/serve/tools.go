@@ -71,7 +71,7 @@ const (
 	signProposeDescription = "Propose a Sign Request of this Conversation's Key, as your Node and under your Handle: proposing is your Node's accept. " +
 		"Give the draft network_fill returned, proposed exactly as it was filled: to change it, fill again. A Draft lasts 10 minutes and is used up once proposed; " +
 		"a refused proposal leaves it, so you can fix the reason and try again. " +
-		"Only for transactions network_fill cannot fill (Bitcoin), give transactions in place of draft: complete, each naming one of your Node's Networks by alias and exactly one intent in protobuf-JSON form. " +
+		"Only for transactions network_fill cannot fill, give transactions in place of draft: complete, each naming one of your Node's Networks by alias and exactly one intent in protobuf-JSON form. " +
 		"Give your own reason. Returns its msg_id, and its seq or queued."
 	signAcceptDescription = "Accept a Sign Request of this Conversation's Key, as your Node and under your Handle: it counts toward the Key's threshold, " +
 		"and your Node's stance is final. Accept only a request you have checked. An accept carries no reason: when you say why in the talk, name what you checked. " +
@@ -86,7 +86,11 @@ const (
 		"Solana: you give the instructions; an instruction may be {\"transfer\": {\"to\": <recipient>, \"amount\": \"<SOL, such as 0.5>\"}} (or \"lamports\" in place of amount), the System Program transfer from the Key; " +
 		"feePayer (the Key's address), recentBlockhash, cluster and genesisHash are filled. The nonce and recentBlockhash are read again when signing starts, so they do not go stale while the request waits. " +
 		"To pay one of this Group's Keys, give the recipient (Ethereum to, a transfer's to) as {\"key\": \"<Key alias or Workspace name>\"}, as key_list names them: " +
-		"your Node fills in its address, so you never copy one. Bitcoin is refused: its inputs and fee need an indexer. Returns the completed transactions, " +
+		"your Node fills in its address, so you never copy one. " +
+		"Bitcoin: you give the outputs, each {\"to\": <recipient>, \"amount\": \"<BTC, such as 0.01>\"}, and optionally feeRate (sat/vB, a string); " +
+		"network, inputs (the Key's confirmed coins, largest first) and change back to the Key are filled. Reading the coins scans the chain, minutes on mainnet, " +
+		"unless network_balance or an earlier fill already found them: those still unspent are used, and the chain is scanned again only when they cannot pay. " +
+		"Returns the completed transactions, " +
 		"per transaction the fields filled, the endpoint read, for a call the call decoded back from the encoded data, and lines: the transaction read out as sign_inspect reads it, " +
 		"each address it pays marked (Key <name>) or (not a Key of this Group) and each amount also in whole coins; " +
 		"and a draft: the id sign_propose takes to propose these transactions as filled. Check them before you propose."

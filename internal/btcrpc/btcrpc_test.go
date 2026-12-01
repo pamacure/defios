@@ -155,10 +155,10 @@ func TestSendSkipsANodeOnAnotherChain(t *testing.T) {
 	}
 }
 
-// Balance scans the UTXO set for the address's descriptor and gives its
-// total in satoshis exactly, Unspents each output in it, and the height scanned at; an address that
-// could close the descriptor is refused before any call.
-func TestBalanceScansTheUTXOSetForTheAddress(t *testing.T) {
+// Unspents scans the UTXO set for the address's descriptor and gives each
+// output in it, its amount in satoshis exactly, and the height scanned at;
+// an address that could close the descriptor is refused before any call.
+func TestUnspentsScansTheUTXOSetForTheAddress(t *testing.T) {
 	var params []any
 	url := node(t, func(m string, p []any) (any, string) {
 		if m != "scantxoutset" {
@@ -169,23 +169,20 @@ func TestBalanceScansTheUTXOSetForTheAddress(t *testing.T) {
 			`{"txid":"` + strings.Repeat("AB", 32) + `","vout":1,"scriptPubKey":"0014751e76e8199196d454941c45d1b3a323f1433bd6","amount":0.29,"height":869000},` +
 			`{"txid":"` + strings.Repeat("cd", 32) + `","vout":0,"scriptPubKey":"0014751e76e8199196d454941c45d1b3a323f1433bd6","amount":0.00000001,"height":869001}]}`), ""
 	})
-	var sats, height uint64
+	var outs []btcrpc.Unspent
+	var height uint64
 	err := btcrpc.Use(context.Background(), []string{url}, "mainnet", func(e btcrpc.Endpoint) (err error) {
-		sats, height, err = e.Balance(context.Background(), "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")
+		outs, height, err = e.Unspents(context.Background(), "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")
 		return err
 	})
-	if err != nil || sats != 29000001 || height != 870000 {
-		t.Fatalf("balance %d at %d, %v", sats, height, err)
-	}
-	var outs []btcrpc.Unspent
-	if outs, _, err = (btcrpc.Endpoint{URL: url}).Unspents(context.Background(), "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"); err != nil || len(outs) != 2 ||
+	if err != nil || height != 870000 || len(outs) != 2 ||
 		outs[0].Txid != strings.Repeat("ab", 32) || outs[0].Vout != 1 || outs[0].AmountSats != 29000000 || len(outs[0].ScriptPubKey) != 22 || outs[1].AmountSats != 1 {
 		t.Errorf("unspents %+v, %v", outs, err)
 	}
 	if descs, _ := params[1].([]any); params[0] != "start" || len(descs) != 1 || descs[0] != "addr(bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4)" {
 		t.Errorf("params %v", params)
 	}
-	if _, _, err := (btcrpc.Endpoint{URL: url}).Balance(context.Background(), "bc1q)#x"); err == nil {
+	if _, _, err := (btcrpc.Endpoint{URL: url}).Unspents(context.Background(), "bc1q)#x"); err == nil {
 		t.Error("an address with a ) must be refused")
 	}
 }
@@ -207,5 +204,60 @@ func TestFeeRateIsInSatPerVByte(t *testing.T) {
 	answer = `{"errors":["Insufficient data or no feerate found"],"blocks":0}`
 	if _, err := (btcrpc.Endpoint{URL: url}).FeeRate(context.Background(), 6); err == nil || !strings.Contains(err.Error(), "Insufficient data") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// Coins remembers a scan's coins: a later read asks gettxout of each
+// instead of scanning, and drops one spent since (mempool included); a
+// nil Coins scans every time (ADR 0056).
+func TestCoinsRemembersAScanAndDropsWhatIsSpentSince(t *testing.T) {
+	const addr = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+	spent := strings.Repeat("cd", 32)
+	var scans int
+	var asked []any
+	url := node(t, func(m string, p []any) (any, string) {
+		switch m {
+		case "scantxoutset":
+			scans++
+			return json.RawMessage(`{"success":true,"height":870000,"unspents":[` +
+				`{"txid":"` + strings.Repeat("ab", 32) + `","vout":1,"scriptPubKey":"00","amount":0.29},` +
+				`{"txid":"` + spent + `","vout":0,"scriptPubKey":"00","amount":0.01}]}`), ""
+		case "gettxout":
+			asked = append(asked, p...)
+			if p[0] == spent {
+				return nil, ""
+			}
+			return json.RawMessage(`{"confirmations":5}`), ""
+		}
+		t.Errorf("called %s", m)
+		return nil, "no such method"
+	})
+	e := btcrpc.Endpoint{URL: url}
+	ctx := context.Background()
+
+	var none *btcrpc.Coins
+	if _, _, remembered, err := none.Unspents(ctx, e, "mainnet", addr); err != nil || remembered || scans != 1 {
+		t.Fatalf("nil Coins: remembered %v, %d scans, %v", remembered, scans, err)
+	}
+
+	var c btcrpc.Coins
+	if _, _, remembered, err := c.Unspents(ctx, e, "mainnet", addr); err != nil || remembered || scans != 2 {
+		t.Fatalf("first read: remembered %v, %d scans, %v", remembered, scans, err)
+	}
+	outs, height, remembered, err := c.Unspents(ctx, e, "mainnet", addr)
+	if err != nil || !remembered || scans != 2 || height != 870000 || len(outs) != 1 || outs[0].Txid != strings.Repeat("ab", 32) {
+		t.Fatalf("second read: %+v at %d, remembered %v, %d scans, %v", outs, height, remembered, scans, err)
+	}
+	if len(asked) != 6 || asked[1] != float64(1) || asked[2] != true {
+		t.Errorf("gettxout params %v", asked)
+	}
+	// The spent coin is forgotten: the next read asks only of the other.
+	asked = nil
+	if _, _, _, err := c.Unspents(ctx, e, "mainnet", addr); err != nil || len(asked) != 3 {
+		t.Errorf("third read asked %v, %v", asked, err)
+	}
+	// Another network's coins at the same address are not these.
+	if _, _, remembered, _ := c.Unspents(ctx, e, "signet", addr); remembered {
+		t.Error("remembered across networks")
 	}
 }

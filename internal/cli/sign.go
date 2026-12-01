@@ -355,7 +355,8 @@ whatever its value (nonce 0 is kept). Nothing is proposed or written.
   solana    feePayer (the Key's address), recentBlockhash (finalized), cluster and genesisHash. The
             instructions are yours.
   bitcoin   network, and, with no inputs given, inputs: the Key's confirmed coins, largest first,
-            found by scantxoutset (minutes on mainnet), and change back to the Key's address unless
+            found by scantxoutset (minutes on mainnet; those an earlier scan found and still unspent
+            are used when they can pay), and change back to the Key's address unless
             it would be dust, at feeRate (sat/vB, a string, dropped once used) or else the rate
             estimatesmartfee gives for 6 blocks. The outputs are yours. Coins one transaction spends
             are not offered to the next; coins still in a request not yet mined are not known.

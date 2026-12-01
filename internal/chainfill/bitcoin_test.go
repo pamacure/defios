@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
+	"defios.com/internal/btcrpc"
 	"defios.com/internal/chainfill"
 	"defios.com/internal/key"
 	"defios.com/internal/network"
@@ -65,7 +67,7 @@ func btcAddr(t *testing.T, k key.Key) string {
 func TestABitcoinPaymentIsFilledFromTheKeysCoins(t *testing.T) {
 	url, calls := btcNode(t, "0.0001", "0.005", "0.02", "0.0001") // 10 sat/vB
 	in := txs(t, `[{"network":"btc","bitcoin":{"outputs":[{"to":{"key":"cold"},"amount":"0.01"}]}}]`)
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), btcBook)
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), btcBook, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +125,7 @@ func TestBitcoinCoinsAreSpentOnceAndChangeIsNeverDust(t *testing.T) {
 	to := btcAddr(t, coldKey)
 	in := txs(t, `[{"network":"btc","bitcoin":{"feeRate":"2","outputs":[{"to":"`+to+`","amountSats":"19500"}]}},`+
 		`{"network":"btc","bitcoin":{"feeRate":"1","outputs":[{"to":"`+to+`","amount":"0.00005"}]}}]`)
-	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), btcBook)
+	res, err := chainfill.Fill(context.Background(), ethKey, nets, in, at(url), btcBook, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +164,7 @@ func TestABitcoinFillThatCannotBeDoneSaysWhy(t *testing.T) {
 		"inputs+rate": {"0.0001", `{"feeRate":"2","inputs":[{"txid":"` + strings.Repeat("a", 64) + `","vout":0,"amountSats":"1","scriptPubkey":"AA=="}],"outputs":[{"to":"` + to + `","amountSats":"1"}]}`, "with inputs given"},
 	} {
 		url, _ := btcNode(t, c.estimate, "0.01")
-		_, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"btc","bitcoin":`+c.in+`}]`), at(url), btcBook)
+		_, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"btc","bitcoin":`+c.in+`}]`), at(url), btcBook, nil)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v; want an error saying %q", name, err, c.want)
 		}
@@ -170,8 +172,60 @@ func TestABitcoinFillThatCannotBeDoneSaysWhy(t *testing.T) {
 	// Inputs given are the caller's: only the network is filled.
 	url, calls := btcNode(t, "0.0001")
 	res, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, `[{"network":"btc","bitcoin":{"inputs":[{"txid":"`+strings.Repeat("a", 64)+
-		`","vout":0,"amountSats":"5000","scriptPubkey":"AA=="}],"outputs":[{"to":"`+to+`","amountSats":"4000"}]}}]`), at(url), btcBook)
+		`","vout":0,"amountSats":"5000","scriptPubkey":"AA=="}],"outputs":[{"to":"`+to+`","amountSats":"4000"}]}}]`), at(url), btcBook, nil)
 	if err != nil || strings.Join(res.Notes[0].Filled, ",") != "network" || len(*calls) != 0 {
 		t.Errorf("inputs given: %+v, %v, calls %v", res, err, *calls)
+	}
+}
+
+// A fill pays from the coins an earlier scan found, asking gettxout of
+// each rather than scanning again; when those still unspent cannot pay,
+// it scans afresh and pays from what it finds (ADR 0056).
+func TestABitcoinFillPaysFromRememberedCoinsAndScansWhenTheyFallShort(t *testing.T) {
+	script := hex.EncodeToString(signreq.P2WPKHScript(ethKey.PublicKey))
+	coin := func(txid string, btc string) json.RawMessage {
+		return json.RawMessage(`{"txid":"` + txid + `","vout":0,"scriptPubKey":"` + script + `","amount":` + btc + `}`)
+	}
+	old, fresh := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	utxos := []json.RawMessage{coin(old, "0.02")}
+	spent := map[string]bool{}
+	url, calls := rpc(t, func(m string, p []any) (any, string) {
+		switch m {
+		case "getblockchaininfo":
+			return map[string]any{"chain": "main"}, ""
+		case "scantxoutset":
+			raw, _ := json.Marshal(map[string]any{"success": true, "height": 870000, "unspents": utxos})
+			return json.RawMessage(raw), ""
+		case "gettxout":
+			if spent[p[0].(string)] {
+				return nil, ""
+			}
+			return json.RawMessage(`{"confirmations":3}`), ""
+		}
+		t.Errorf("called %s", m)
+		return nil, "no such method"
+	})
+	in := `[{"network":"btc","bitcoin":{"feeRate":"1","outputs":[{"to":{"key":"cold"},"amount":"0.01"}]}}]`
+	var coins btcrpc.Coins
+	fill := func() string {
+		t.Helper()
+		*calls = nil
+		res, err := chainfill.Fill(context.Background(), ethKey, nets, txs(t, in), at(url), btcBook, &coins)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(res.Transactions[0].Bitcoin)
+	}
+
+	if got := fill(); !strings.Contains(got, old) || !slices.Contains(methods(*calls), "scantxoutset") {
+		t.Fatalf("first fill %s, calls %v", got, methods(*calls))
+	}
+	if got := fill(); !strings.Contains(got, old) || strings.Join(methods(*calls), ",") != "getblockchaininfo,gettxout" {
+		t.Fatalf("second fill %s, calls %v", got, methods(*calls))
+	}
+	// The remembered coin is spent and another has arrived: a scan finds it.
+	spent[old], utxos = true, []json.RawMessage{coin(fresh, "0.03")}
+	if got := fill(); !strings.Contains(got, fresh) || strings.Join(methods(*calls), ",") != "getblockchaininfo,gettxout,getblockchaininfo,scantxoutset" {
+		t.Fatalf("third fill %s, calls %v", got, methods(*calls))
 	}
 }

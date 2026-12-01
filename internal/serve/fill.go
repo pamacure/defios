@@ -34,7 +34,7 @@ func (s *server) signFill(ctx context.Context, keyQuery string, txs []signreq.Tx
 	r := &secret.Resolver{Group: s.opts.Alias, Getenv: s.opts.Getenv, Vault: s.opts.Secrets}
 	return chainfill.Fill(ctx, k, nets, txs, func(n network.Network) ([]string, error) {
 		return endpoints(r, nets, n.Chain())
-	}, book)
+	}, book, &s.coins)
 }
 
 func (s *server) fillRoutes(mux *http.ServeMux) {

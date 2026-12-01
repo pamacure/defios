@@ -54,7 +54,8 @@ endpoints. This amends
 
 - **Slow on mainnet.** `scantxoutset` takes minutes there, so filling
   does too. One node runs one scan at a time, and a hosted endpoint may
-  disable the method, in which case its error is passed on.
+  disable the method, in which case its error is passed on. ADR 0056 remembers what each scan found, so only the first read
+  of a Key's coins waits on one.
 - **Only confirmed coins.** The UTXO set holds no unconfirmed outputs, so
   change from a payment not yet mined cannot pay the next one.
 - **Two open requests may choose the same coin.** Fill does not know which
