@@ -29,7 +29,7 @@ func NewTsnet(o TsnetOptions) Tailnet {
 		Logf:       func(string, ...any) {}, // tsnet's debug firehose; UserLogf below is what operators see
 	}
 	if o.Logf != nil {
-		srv.UserLogf = o.Logf
+		srv.UserLogf = func(format string, args ...any) { o.Logf("tailnet: "+format, args...) }
 	}
 	return &tsnetTailnet{srv: srv}
 }

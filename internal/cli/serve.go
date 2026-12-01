@@ -2,7 +2,6 @@ package cli
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/spf13/cobra"
 
@@ -33,7 +32,7 @@ func runServe(cmd *cobra.Command, g *globals, pass passphraseSource) error {
 	p := g.paths()
 	h, err := node.Open(p, node.Options{
 		Getenv: g.app.Getenv,
-		Logf:   func(format string, args ...any) { fmt.Fprintf(g.app.Stderr, format+"\n", args...) },
+		Logf:   serveLogf(g.app.Stderr, paletteFor(g.app.Stderr, g.app.Getenv)),
 		Sessions: func(self identity.ID) (node.Sessions, error) {
 			wait, err := sessionTimeout(g.app.Getenv)
 			if err != nil {

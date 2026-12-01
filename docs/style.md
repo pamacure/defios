@@ -17,3 +17,12 @@ Rules:
 - Color is on only when the stream is a TTY, `NO_COLOR` is unset, `TERM` is not `dumb`, and `--json` is not set.
 - Plain stays plain: mutating verbs' confirmations, cobra help, passphrase prompts, `secret show` values.
 - `tabwriter` counts escape codes toward cell widths. Align colored columns by hand, padding by the plain text's width (see `printUsage`).
+
+## The serve log
+
+`serve`'s log on stderr uses the same roles and the same rules for turning color on, through `serveLogf` in `internal/cli/servelog.go`. Each line is colored by what it says, since a log has no columns:
+
+- The component tag (`serve:`, `raft:`, `node:`, `outbox:`, `session`, `tailnet:`) is `primary`, so every line from serve carries color.
+- The rest of the line is `caution` when something waits or is degraded: a warning, a retry, waiting, a Node not reachable, no leader, a skipped firing, a pending proposal.
+- It is `concern` when the line carries an error or reports a failure, a refusal, a drop or a cancellation. A line that says the error will be retried or worked around stays `caution`.
+- Healthy lines (who leads, a commit, a Node reachable again, `ok again`) stay plain after the tag.
