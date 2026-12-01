@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -29,6 +30,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"defios.com/desktop/internal/console"
 	"defios.com/desktop/internal/prefs"
 	"defios.com/desktop/internal/shell"
 	"defios.com/internal/builtinmcp"
@@ -67,6 +69,11 @@ func main() {
 }
 
 func run(dir string, atLogin bool) error {
+	// The window's asset requests share one line of the terminal.
+	con := console.New(os.Stderr)
+	defer con.Close()
+	log.SetOutput(con)
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -100,6 +107,7 @@ func run(dir string, atLogin bool) error {
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		Windows:     application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
 		Linux:       application.LinuxOptions{DisableQuitOnLastWindowClosed: true, ProgramName: "defios-desktop"},
+		Logger:      slog.New(con.Handler(application.DefaultLogger(slog.LevelInfo).Handler())),
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               "com.defios.desktop",
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { ui.show() },
