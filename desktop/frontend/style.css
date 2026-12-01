@@ -319,10 +319,11 @@ textarea.field[rows="1"]::placeholder { white-space: nowrap; overflow: hidden; t
 .conv[aria-current="true"] { background: var(--accent-wash); }
 .conv .name { font-weight: 600; overflow-wrap: anywhere; }
 .conv .sub { color: var(--muted); font-size: 12px; }
-/* A row's marks sit beside its name, so a long name wraps short of them. */
+/* A row's marks sit beside its name and line, centred down the row as its
+   icon is, so a long name wraps short of them. */
 button.conv { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: start; }
 button.conv > .name { grid-column: 2; grid-row: 1; }
-button.conv > .sub { grid-column: 2 / -1; }
+button.conv > .sub { grid-column: 2; }
 /* A row's icon: what its Key is used for, or the Group's, drawn in
    currentColor through its SVG as a mask, as a brick is. */
 .conv-icon { grid-column: 1; grid-row: 1 / 3; align-self: center; width: 20px; height: 20px; color: var(--muted); background-color: currentColor; -webkit-mask: var(--conv-icon) center / contain no-repeat; mask: var(--conv-icon) center / contain no-repeat; }
@@ -334,7 +335,7 @@ button.conv > .sub { grid-column: 2 / -1; }
 .conv-icon-bitcoin { --conv-icon: url(convicons/key-bitcoin.svg); }
 .conv-icon-ethereum { --conv-icon: url(convicons/key-evm.svg); }
 .conv-icon-solana { --conv-icon: url(convicons/key-solana.svg); }
-.conv .marks { grid-column: 3; grid-row: 1; margin-block: -2px; display: flex; align-items: center; gap: 4px; }
+.conv .marks { grid-column: 3; grid-row: 1 / 3; align-self: center; display: flex; align-items: center; gap: 4px; }
 .conv .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-s); background: var(--accent); color: #fff; font-size: 12px; display: grid; place-items: center; }
 .conv .badge.unread { background: var(--text-soft); color: var(--surface); }
 .conv .dot-unread { width: 8px; height: 8px; margin: 0 2px; border-radius: 50%; background: var(--muted); }
